@@ -22,7 +22,7 @@ On the Windows machine used for initial setup, a verified SDK is also available 
 $env:PATH = "$(Resolve-Path .dotnet);$env:PATH"
 ```
 
-The private GitHub origin is `rkanihan/Kittex`. A lean CI workflow is present and awaits hosted verification. The preliminary measurement script is [eng/Measure-ChatBaseline.ps1](eng/Measure-ChatBaseline.ps1).
+The private GitHub origin is `rkanihan/Kittex`. The first [hosted Windows CI run](https://github.com/rkanihan/Kittex/actions/runs/45483867936) passed. The preliminary measurement script is [eng/Measure-ChatBaseline.ps1](eng/Measure-ChatBaseline.ps1).
 
 ## Build a standalone Windows copy
 

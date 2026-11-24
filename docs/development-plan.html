@@ -185,7 +185,7 @@
 
   <section id="release">
     <h2>Testing, release and risk</h2>
-    <p>The private GitHub origin is <code>rkanihan/Kittex</code>. A lean CI workflow is present and awaits hosted verification.</p>
+    <p>The private GitHub origin is <code>rkanihan/Kittex</code>. The first <a href="https://github.com/rkanihan/Kittex/actions/runs/45483867936">hosted Windows CI run</a> passed.</p>
     <ul>
       <li><strong>Every change.</strong> Restore locked packages and compile Release. From M1, run unit and fixture-based provider tests on each change, with fixtures for partial UTF-8, streamed tool arguments, cancellation, auth failures, quota exhaustion and retry-after. Keep secrets out of fixtures and CI output.</li>
       <li><strong>Every data or tool change.</strong> Exercise migrations on old projects, interrupted writes, simultaneous edits, moved files, denied permissions and repeated commands. Verify original bytes and revision history. Keep a small round-trip artifact corpus plus a heavier scheduled compatibility suite.</li>

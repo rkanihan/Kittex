@@ -68,8 +68,8 @@
     <p>Open a milestone to see its tasks. Check each item when you can verify the result. The final milestone covers the first stable Windows release.</p>
   </header>
   <div class="progress-panel">
-    <div class="status" role="status"><strong id="task-count">18 of 122 tasks complete</strong><span id="milestone-count">1 of 10 milestones complete</span></div>
-    <progress id="progress" aria-label="Completed development tasks" value="18" max="122"></progress>
+    <div class="status" role="status"><strong id="task-count">19 of 122 tasks complete</strong><span id="milestone-count">1 of 10 milestones complete</span></div>
+    <progress id="progress" aria-label="Completed development tasks" value="19" max="122"></progress>
     <p class="save-note" id="save-note">The initial marks reflect the project on November 24, 2026. Your changes are saved in this browser for this copy of the checklist.</p>
     <noscript><p>Enable JavaScript to update totals and save changes.</p></noscript>
   </div>
@@ -98,13 +98,13 @@
       </div>
     </details>
     <details id="m1" open>
-      <summary><span class="marker" aria-hidden="true"></span><span class="number">M1</span><span class="milestone-title">First saved conversation</span><span class="count">11 of 15 complete</span></summary>
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M1</span><span class="milestone-title">First saved conversation</span><span class="count">12 of 15 complete</span></summary>
       <div class="tasks">
         <a class="notes" href="development-plan.html#m1">Read milestone in the plan</a>
         <h3>Development baseline</h3>
         <ul>
           <li><label><input type="checkbox" id="m1-baseline"> <span>Record cold and warm startup, idle memory and CPU on the named Windows reference machine.</span></label></li>
-          <li><label><input type="checkbox" id="m1-ci"> <span>Run a locked restore and Release build on each change. The private GitHub origin and CI workflow are in place, with hosted verification pending.</span></label></li>
+          <li><label><input type="checkbox" id="m1-ci" checked> <span>Run a locked restore and Release build on each change. The first hosted Windows CI run passed.</span></label></li>
           <li><label><input type="checkbox" id="m1-types" checked> <span>Define the connection, model, conversation, turn and stream-event types in a UI-independent core.</span></label></li>
           <li><label><input type="checkbox" id="m1-fixture" checked> <span>Replay a scripted provider stream through completion, cancellation and connection loss.</span></label></li>
         </ul>
