@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Kittex · Development checklist</title>
+  <style>
+    :root { color-scheme: light; --paper: #fffcf8; --ink: #413238; --muted: #705a60; --rose: #83475a; --line: #dfcecc; --blush: #f1e5e1; accent-color: var(--rose); }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+    main { max-width: 59rem; margin: auto; padding: 3.5rem clamp(1.2rem, 5vw, 4rem) 5rem; }
+    .byline { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid var(--line); padding-bottom: .75rem; color: var(--muted); font-size: .9rem; }
+    a, button { color: var(--rose); text-underline-offset: .2em; }
+    button { cursor: pointer; font: inherit; font-size: .9rem; padding: .3rem 0; background: none; border: 0; text-decoration: underline; }
+    :focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; }
+    h1 { font: normal clamp(2.5rem, 7vw, 4.4rem)/1.1 "Iowan Old Style", Georgia, serif; margin: 1.1rem 0 .8rem; }
+    header p { max-width: 65ch; margin: .5rem 0; }
+    .progress-panel { margin: 1.7rem 0 1rem; }
+    .status { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem 1.1rem; font-variant-numeric: tabular-nums; }
+    .status strong { font-size: 1.15rem; }
+    .status span, .save-note { color: var(--muted); font-size: .9rem; }
+    progress { display: block; width: 100%; height: .48rem; margin: .6rem 0; appearance: none; border: 0; background: var(--blush); }
+    progress::-webkit-progress-bar { background: var(--blush); }
+    progress::-webkit-progress-value { background: var(--rose); }
+    progress::-moz-progress-bar { background: var(--rose); }
+    .save-note { margin: .45rem 0; }
+    .tools { display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; margin: .5rem 0; }
+    details { border-top: 1px solid var(--line); scroll-margin-top: .8rem; }
+    details:last-of-type { border-bottom: 1px solid var(--line); }
+    summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: .6rem 2rem 1fr auto; align-items: baseline; column-gap: .7rem; padding: 1rem .2rem; }
+    summary::-webkit-details-marker { display: none; }
+    .marker { align-self: center; width: .45rem; height: .45rem; border: solid var(--rose); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+    details[open] > summary .marker { transform: rotate(45deg); }
+    .number, .count, .notes { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .milestone-title { font-weight: 650; }
+    .tasks { padding: 0 0 1.3rem 4.2rem; }
+    .notes { color: var(--rose); }
+    h3 { font-size: .97rem; margin: 1.25rem 0 .3rem; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    label { display: grid; grid-template-columns: 1.15rem 1fr; gap: .65rem; padding: .34rem 0; cursor: pointer; }
+    label:hover { background: #fbf3f0; }
+    input { width: 1.06rem; height: 1.06rem; margin: .24rem 0 0; cursor: pointer; scroll-margin-top: 3rem; }
+    [hidden] { display: none !important; }
+    @media (max-width: 37rem) {
+      main { padding-top: 1.4rem; }
+      summary { grid-template-columns: .55rem 1.7rem 1fr; row-gap: .12rem; }
+      .count { grid-column: 3; }
+      .tasks { padding-left: 1.25rem; }
+    }
+    @media print {
+      body { background: white; color: black; font-size: 10pt; }
+      main { max-width: none; padding: 0; }
+      .tools, .byline a, .notes, .save-note, .marker { display: none; }
+      details::details-content { content-visibility: visible; display: contents; }
+      summary { display: flex; gap: .7rem; }
+      summary, h3 { break-after: avoid; }
+      li { break-inside: avoid; }
+      .tasks { padding-left: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="byline"><strong>Kittex · Engineering</strong><a href="development-plan.html">Back to development plan</a></div>
+    <h1>Development checklist</h1>
+    <p>Open a milestone to see its tasks. Check each item when you can verify the result. The final milestone covers the first stable Windows release.</p>
+  </header>
+  <div class="progress-panel">
+    <div class="status" role="status"><strong id="task-count">18 of 122 tasks complete</strong><span id="milestone-count">1 of 10 milestones complete</span></div>
+    <progress id="progress" aria-label="Completed development tasks" value="18" max="122"></progress>
+    <p class="save-note" id="save-note">The initial marks reflect the project on November 24, 2026. Your changes are saved in this browser for this copy of the checklist.</p>
+    <noscript><p>Enable JavaScript to update totals and save changes.</p></noscript>
+  </div>
+  <div class="tools" id="tools" hidden>
+    <button type="button" id="next">Go to first open task</button>
+    <button type="button" id="expand">Expand all milestones</button>
+  </div>
+  <section aria-label="Milestone checklists">
+    <details id="m0">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M0</span><span class="milestone-title">Project foundation</span><span class="count">7 of 7 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m0">Read milestone in the plan</a>
+        <h3>Desktop scaffold</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m0-solution" checked> <span>Create the Kittex solution and select the .NET 10 SDK.</span></label></li>
+          <li><label><input type="checkbox" id="m0-window" checked> <span>Launch the Avalonia desktop window with its local font, kitten illustration and app icon.</span></label></li>
+          <li><label><input type="checkbox" id="m0-lock" checked> <span>Lock the NuGet dependency graph and verify a locked restore.</span></label></li>
+        </ul>
+        <h3>Plan and build</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m0-plan" checked> <span>Write the offline roadmap with provider access routes, release milestones and performance budgets.</span></label></li>
+          <li><label><input type="checkbox" id="m0-bundle" checked> <span>Wire the desktop plan button to the bundled HTML document.</span></label></li>
+          <li><label><input type="checkbox" id="m0-release" checked> <span>Build the solution in Release and verify that the source build opens and closes on Windows.</span></label></li>
+          <li><label><input type="checkbox" id="m0-publish" checked> <span>Publish the self-contained Windows x64 build and verify that its window opens without a separate runtime installation.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m1" open>
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M1</span><span class="milestone-title">First saved conversation</span><span class="count">11 of 15 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m1">Read milestone in the plan</a>
+        <h3>Development baseline</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m1-baseline"> <span>Record cold and warm startup, idle memory and CPU on the named Windows reference machine.</span></label></li>
+          <li><label><input type="checkbox" id="m1-ci"> <span>Run a locked restore and Release build on each change. The private GitHub origin and CI workflow are in place, with hosted verification pending.</span></label></li>
+          <li><label><input type="checkbox" id="m1-types" checked> <span>Define the connection, model, conversation, turn and stream-event types in a UI-independent core.</span></label></li>
+          <li><label><input type="checkbox" id="m1-fixture" checked> <span>Replay a scripted provider stream through completion, cancellation and connection loss.</span></label></li>
+        </ul>
+        <h3>Local history and chat</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m1-profile" checked> <span>Create a local profile and migrate an empty SQLite database to the first conversation schema.</span></label></li>
+          <li><label><input type="checkbox" id="m1-history" checked> <span>Save turns transactionally and load the thread list and messages after restart.</span></label></li>
+          <li><label><input type="checkbox" id="m1-composer" checked> <span>Build a keyboard-operable composer with a send action, a stop action and a visible target account.</span></label></li>
+          <li><label><input type="checkbox" id="m1-recovery" checked> <span>Restore an unsent draft and mark an interrupted response at its last saved text.</span></label></li>
+          <li><label><input type="checkbox" id="m1-manage" checked> <span>Add thread rename, search and delete actions.</span></label></li>
+          <li><label><input type="checkbox" id="m1-message-actions" checked> <span>Support copying a message and regenerating a reply.</span></label></li>
+          <li><label><input type="checkbox" id="m1-offline" checked> <span>Display saved conversations and drafts while offline.</span></label></li>
+        </ul>
+        <h3>First live connection</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m1-vault" checked> <span>Store, retrieve and remove a user’s OpenAI key through the Windows credential store.</span></label></li>
+          <li><label><input type="checkbox" id="m1-responses"> <span>Send one opt-in live request through the OpenAI Responses adapter and render its stream.</span></label></li>
+          <li><label><input type="checkbox" id="m1-diagnostics" checked> <span>Show a revoked-key error and verify that exported diagnostics omit credentials and prompts.</span></label></li>
+          <li><label><input type="checkbox" id="m1-accept"> <span>Stop a live reply, restart offline, read both turns and remove the connection. Repeat a failed write and verify that the earlier history remains readable.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m2">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M2</span><span class="milestone-title">Multi-provider chat MVP</span><span class="count">0 of 12 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m2">Read milestone in the plan</a>
+        <h3>Accounts and switching</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m2-anthropic"> <span>Stream an Anthropic Messages response using a user-owned API key.</span></label></li>
+          <li><label><input type="checkbox" id="m2-profiles"> <span>Save multiple named connection profiles and validate each account separately.</span></label></li>
+          <li><label><input type="checkbox" id="m2-catalog"> <span>Discover available models and show the active provider, model and billing account in the composer.</span></label></li>
+          <li><label><input type="checkbox" id="m2-identity"> <span>Record the connection and exact model on each turn so older replies keep their attribution.</span></label></li>
+          <li><label><input type="checkbox" id="m2-switch"> <span>Switch models between turns and preview any context or attachments the new model cannot accept.</span></label></li>
+          <li><label><input type="checkbox" id="m2-attachments"> <span>Accept supported file or image inputs and explain unsupported inputs before sending.</span></label></li>
+          <li><label><input type="checkbox" id="m2-usage"> <span>Display provider-reported usage and distinguish any local estimates.</span></label></li>
+          <li><label><input type="checkbox" id="m2-limits"> <span>Handle invalid credentials, rate limiting and exhausted quota with recovery actions.</span></label></li>
+          <li><label><input type="checkbox" id="m2-billing"> <span>Require a deliberate account choice before a turn can move to another billing source.</span></label></li>
+        </ul>
+        <h3>Private alpha acceptance</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m2-stream-tests"> <span>Replay fragmented stream data, tool arguments, cancellation and a mid-stream credential failure in fixture tests.</span></label></li>
+          <li><label><input type="checkbox" id="m2-context-tests"> <span>Exercise oversized context and an unsupported image with both provider profiles.</span></label></li>
+          <li><label><input type="checkbox" id="m2-accept"> <span>Save a thread with one reply from each provider, reopen it offline and continue on either account with the correct attribution.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m3">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M3</span><span class="milestone-title">Subscription sessions and provider coverage</span><span class="count">0 of 12 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m3">Read milestone in the plan</a>
+        <h3>Subscription routes</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m3-codex-login"> <span>Start managed ChatGPT sign-in through the Codex app server and display the resulting account and model access.</span></label></li>
+          <li><label><input type="checkbox" id="m3-codex-session"> <span>Complete a Work session with a qualifying Plus test account and surface approvals and limits.</span></label></li>
+          <li><label><input type="checkbox" id="m3-claude-handoff"> <span>Launch the unmodified Claude Code client in the chosen workspace and verify its sign-in with a Max test account.</span></label></li>
+          <li><label><input type="checkbox" id="m3-client-status"> <span>Handle missing or incompatible clients and label native chat, subscription sessions and external handoffs in the picker.</span></label></li>
+        </ul>
+        <h3>Additional APIs</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m3-gemini"> <span>Stream a reply using a Gemini Developer API project and identify the project and tier when known.</span></label></li>
+          <li><label><input type="checkbox" id="m3-deepseek"> <span>Stream a DeepSeek reply and distinguish an exhausted balance from a rejected key.</span></label></li>
+          <li><label><input type="checkbox" id="m3-grok"> <span>Verify model discovery, streaming and supported tool calls on an xAI API account.</span></label></li>
+          <li><label><input type="checkbox" id="m3-custom"> <span>Connect a compatible local or custom endpoint, bind the key to its origin and test its advertised capabilities.</span></label></li>
+        </ul>
+        <h3>Entitlement checks</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m3-matrix"> <span>Record the tested access method, client version, model capabilities, limits, first-party fallback and verification date for each route.</span></label></li>
+          <li><label><input type="checkbox" id="m3-lifecycle"> <span>Exercise sign-in cancellation, expiry, revocation and account removal for each applicable route.</span></label></li>
+          <li><label><input type="checkbox" id="m3-overlap"> <span>Switch between a personal subscription and a work API account and verify the displayed data destination.</span></label></li>
+          <li><label><input type="checkbox" id="m3-accept"> <span>Run opt-in text streams for all five named providers and exhaust a subscription allowance. Verify that a paid API request waits for an explicit switch.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m4">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M4</span><span class="milestone-title">Project workspaces, library and memory</span><span class="count">0 of 14 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m4">Read milestone in the plan</a>
+        <h3>Projects and files</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m4-projects"> <span>Create, reopen and switch projects with their own instructions and conversations.</span></label></li>
+          <li><label><input type="checkbox" id="m4-explorer"> <span>List the granted project folder lazily and filter its entries without blocking the UI.</span></label></li>
+          <li><label><input type="checkbox" id="m4-file-actions"> <span>Rename, move, trash and reveal a selected file through the explorer.</span></label></li>
+          <li><label><input type="checkbox" id="m4-import"> <span>Import a project copy or link an external file, keeping the choice visible.</span></label></li>
+          <li><label><input type="checkbox" id="m4-library"> <span>Reference the same reusable library original from two projects without duplicating it.</span></label></li>
+          <li><label><input type="checkbox" id="m4-revisions"> <span>Track file hashes and revisions, detect a moved external file and let the user relink it.</span></label></li>
+          <li><label><input type="checkbox" id="m4-library-trial"> <span>Observe users sharing files across projects and record the resulting link and copy behavior.</span></label></li>
+        </ul>
+        <h3>Reading and retrieval</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m4-preview"> <span>Preview a text file and an image inside the workspace.</span></label></li>
+          <li><label><input type="checkbox" id="m4-annotations"> <span>Save a text-range or image-region annotation and flag it when its source revision changes.</span></label></li>
+          <li><label><input type="checkbox" id="m4-search"> <span>Index project contents for full-text search and return results within the selected scope.</span></label></li>
+        </ul>
+        <h3>Memory and privacy</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m4-scope"> <span>Pin a source-backed memory to a project or to the optional personal scope.</span></label></li>
+          <li><label><input type="checkbox" id="m4-manage-memory"> <span>Edit, export and forget a memory, including its derived search entries.</span></label></li>
+          <li><label><input type="checkbox" id="m4-outbound"> <span>Preview the instructions, files and memories that will be included in the next provider request.</span></label></li>
+          <li><label><input type="checkbox" id="m4-accept"> <span>Restart two projects sharing a library file, recover their annotations and verify that a private thread sends only the selected context. Confirm that a forgotten memory stays out of retrieval.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m5">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M5</span><span class="milestone-title">Work mode and local actions</span><span class="count">0 of 12 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m5">Read milestone in the plan</a>
+        <h3>Task execution</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m5-plan"> <span>Create a Work task with editable steps and a visible execution history.</span></label></li>
+          <li><label><input type="checkbox" id="m5-journal"> <span>Persist operation IDs, source revisions, approvals and outcomes for each step.</span></label></li>
+          <li><label><input type="checkbox" id="m5-reads"> <span>Allow scoped project search and reads, checking resolved paths including links and junctions.</span></label></li>
+          <li><label><input type="checkbox" id="m5-grants"> <span>Offer one-operation and scoped project grants, and record the user’s decision.</span></label></li>
+          <li><label><input type="checkbox" id="m5-diff"> <span>Stage file changes and show a diff against the source revision.</span></label></li>
+          <li><label><input type="checkbox" id="m5-commit"> <span>Commit an approved change atomically where supported and offer undo.</span></label></li>
+          <li><label><input type="checkbox" id="m5-command"> <span>Show a local command, working directory and expected effects before running it with limits.</span></label></li>
+          <li><label><input type="checkbox" id="m5-cancel"> <span>Pause a task, stop a running child process and leave the workspace in a known state.</span></label></li>
+          <li><label><input type="checkbox" id="m5-approvals"> <span>Show provider-native approval requests in the task history.</span></label></li>
+          <li><label><input type="checkbox" id="m5-resume"> <span>Reconcile completed operations before retrying an interrupted task.</span></label></li>
+        </ul>
+        <h3>Workspace acceptance</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m5-mode-switch"> <span>Preserve draft, scroll position and selection when switching between Chat and Work.</span></label></li>
+          <li><label><input type="checkbox" id="m5-accept"> <span>Review and save a proposed edit, then test denial, concurrent edits, project switching and restart. Verify file revisions and confirm that each approved action ran once.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m6">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M6</span><span class="milestone-title">Create, edit and annotate artifacts</span><span class="count">0 of 13 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m6">Read milestone in the plan</a>
+        <h3>Editing foundation</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m6-engines"> <span>Evaluate editing and rendering engines on a sample corpus and record fidelity, licensing, offline support and footprint.</span></label></li>
+          <li><label><input type="checkbox" id="m6-worker"> <span>Start the document worker on demand with a versioned operation contract, cancellation and resource limits.</span></label></li>
+          <li><label><input type="checkbox" id="m6-text"> <span>Create, edit and preview a plain text or Markdown artifact as a new revision.</span></label></li>
+        </ul>
+        <h3>Format support</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m6-docx-create"> <span>Create and export a DOCX file with styled paragraphs.</span></label></li>
+          <li><label><input type="checkbox" id="m6-docx-edit"> <span>Edit an existing DOCX paragraph with tracked changes and preserve surrounding styles.</span></label></li>
+          <li><label><input type="checkbox" id="m6-xlsx-create"> <span>Create an XLSX workbook containing cells, formulas and chart data.</span></label></li>
+          <li><label><input type="checkbox" id="m6-xlsx-edit"> <span>Revise an existing workbook and check recalculated values and chart references.</span></label></li>
+          <li><label><input type="checkbox" id="m6-pptx-create"> <span>Generate a PPTX with slide text and placed assets.</span></label></li>
+          <li><label><input type="checkbox" id="m6-pptx-edit"> <span>Edit a slide and verify that the other slides keep their layout.</span></label></li>
+          <li><label><input type="checkbox" id="m6-pdf-create"> <span>Generate a paginated PDF and preview the exported pages.</span></label></li>
+          <li><label><input type="checkbox" id="m6-pdf-edit"> <span>Replace a page, add an anchored annotation and exercise a supported PDF text edit.</span></label></li>
+        </ul>
+        <h3>Round-trip acceptance</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m6-compare"> <span>Compare revisions before export and explain unsupported edits before saving.</span></label></li>
+          <li><label><input type="checkbox" id="m6-accept"> <span>Reopen all four exported formats in independent readers and verify formulas, anchors, layout and untouched content against the originals.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m7">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M7</span><span class="milestone-title">Connectors, external plugins and MCP</span><span class="count">0 of 10 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m7">Read milestone in the plan</a>
+        <h3>MCP client</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m7-stdio"> <span>Connect a local MCP fixture server over stdio and negotiate a supported protocol revision.</span></label></li>
+          <li><label><input type="checkbox" id="m7-http"> <span>Connect an authenticated remote server over Streamable HTTP.</span></label></li>
+          <li><label><input type="checkbox" id="m7-discover"> <span>Discover tools, resources and prompts and expose them within the selected project.</span></label></li>
+          <li><label><input type="checkbox" id="m7-invoke"> <span>Route tool calls through Work permissions and propagate user cancellation.</span></label></li>
+        </ul>
+        <h3>Plugins and cloud files</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m7-manifest"> <span>Read a versioned plugin manifest and show the publisher and requested capabilities.</span></label></li>
+          <li><label><input type="checkbox" id="m7-host"> <span>Run a plugin in an isolated host and stop that host when the plugin is disabled.</span></label></li>
+          <li><label><input type="checkbox" id="m7-oauth"> <span>Complete provider-hosted consent for scoped connector access and request consent again for expanded scopes.</span></label></li>
+          <li><label><input type="checkbox" id="m7-read"> <span>Read a cloud file through the pilot connector and cite its source in a project.</span></label></li>
+          <li><label><input type="checkbox" id="m7-write"> <span>Write back an approved revision and handle conflicting remote edits without losing either version.</span></label></li>
+          <li><label><input type="checkbox" id="m7-accept"> <span>Retrieve a cited resource from both MCP transports and the pilot connector. Disconnect access and crash a server deliberately to verify that the desktop remains responsive.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m8">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M8</span><span class="milestone-title">Browser, computer use and voice control</span><span class="count">0 of 12 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m8">Read milestone in the plan</a>
+        <h3>Browser and desktop</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m8-browser"> <span>Launch a dedicated visible browser profile, select a tab and record navigation history.</span></label></li>
+          <li><label><input type="checkbox" id="m8-takeover"> <span>Support manual browser takeover and a keyboard stop that halts pending input.</span></label></li>
+          <li><label><input type="checkbox" id="m8-accessibility"> <span>Act on a selected Windows window through accessibility APIs.</span></label></li>
+          <li><label><input type="checkbox" id="m8-capture"> <span>Restrict fallback screen capture to the granted window and pause when focus changes unexpectedly.</span></label></li>
+          <li><label><input type="checkbox" id="m8-sensitive"> <span>Return sensitive sign-in to the user and preview the destination and contents before consequential submissions.</span></label></li>
+        </ul>
+        <h3>Voice</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m8-microphone"> <span>Choose a microphone and identify whether speech is processed locally or by a provider before capture.</span></label></li>
+          <li><label><input type="checkbox" id="m8-dictation"> <span>Capture push-to-talk dictation and allow transcript edits before sending.</span></label></li>
+          <li><label><input type="checkbox" id="m8-commands"> <span>Map the initial spoken command set to visible, cancellable actions.</span></label></li>
+          <li><label><input type="checkbox" id="m8-playback"> <span>Speak a response and allow the user to interrupt playback.</span></label></li>
+          <li><label><input type="checkbox" id="m8-failures"> <span>Recover from permission denial, device loss and speech-provider timeout.</span></label></li>
+          <li><label><input type="checkbox" id="m8-platforms"> <span>Trial native input permissions and manual takeover on macOS and Linux and record the support limits.</span></label></li>
+          <li><label><input type="checkbox" id="m8-accept"> <span>Dictate a task, edit its transcript, direct it to a chosen tab or window, take control and stop it by keyboard.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m9">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M9</span><span class="milestone-title">Desktop release</span><span class="count">0 of 15 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m9">Read milestone in the plan</a>
+        <h3>Performance and accessibility</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m9-launch"> <span>Meet p95 launch targets on the reference machine across 20 cold starts (2 seconds) and 30 warm starts (1 second).</span></label></li>
+          <li><label><input type="checkbox" id="m9-idle"> <span>Measure idle private bytes at or below 150 MiB and total CPU below 1%, including workers after they settle.</span></label></li>
+          <li><label><input type="checkbox" id="m9-latency"> <span>Meet the 50 ms p95 input and local stream-update target while replaying a 10,000-message thread.</span></label></li>
+          <li><label><input type="checkbox" id="m9-files"> <span>Show first entries within 200 ms and indexed results within 300 ms p95 on the 50,000-file fixture.</span></label></li>
+          <li><label><input type="checkbox" id="m9-soak"> <span>Profile long sessions, cache growth and worker shutdown. Compare publish settings before selecting the distribution build.</span></label></li>
+          <li><label><input type="checkbox" id="m9-a11y"> <span>Verify keyboard navigation, screen-reader announcements, focus restoration, 200% scaling, high contrast and reduced motion.</span></label></li>
+        </ul>
+        <h3>Recovery and packaging</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m9-migration"> <span>Migrate old projects and recover from disk-full conditions and interrupted writes using a backup.</span></label></li>
+          <li><label><input type="checkbox" id="m9-notices"> <span>Review native dependencies and ship accessible third-party license notices.</span></label></li>
+          <li><label><input type="checkbox" id="m9-installer"> <span>Sign the Windows installer and validate installation and uninstall data choices on a fresh profile.</span></label></li>
+          <li><label><input type="checkbox" id="m9-updates"> <span>Verify signed updates, withdrawal and rollback against a saved project.</span></label></li>
+          <li><label><input type="checkbox" id="m9-compatibility"> <span>Publish the tested provider, subscription, file-format and platform support matrix.</span></label></li>
+          <li><label><input type="checkbox" id="m9-channels"> <span>Exercise the internal and opt-in beta channels, including live-account smoke tests and a spending cap.</span></label></li>
+          <li><label><input type="checkbox" id="m9-platform-scope"> <span>Estimate macOS notarization and Linux packaging separately using native input and keychain trial results.</span></label></li>
+        </ul>
+        <h3>Windows release acceptance</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m9-accept"> <span>On a fresh Windows profile, install, connect, chat, edit an artifact, update and restore the project from backup.</span></label></li>
+          <li><label><input type="checkbox" id="m9-stable"> <span>Promote the verified Windows build to the stable channel and confirm that users can install that build.</span></label></li>
+        </ul>
+      </div>
+    </details>
+  </section>
+</main>
+<script>
+  // The checked attributes are the project's baseline. Store only local overrides
+  // so a newer build can supply updated defaults and new tasks.
+  const milestones = [...document.querySelectorAll("details")];
+  const tasks = [...document.querySelectorAll('input[type="checkbox"]')];
+  const prefix = "kittex.development-checklist.v1.";
+  const progress = document.getElementById("progress");
+  const next = document.getElementById("next");
+  const expand = document.getElementById("expand");
+  const saveNote = document.getElementById("save-note");
+
+  function showStorageNotice() {
+    saveNote.textContent = "Browser storage is unavailable. Changes last until you close or reload this page.";
+  }
+
+  function readMarks() {
+    try {
+      for (const task of tasks) {
+        const saved = localStorage.getItem(prefix + task.id);
+        task.checked = saved === "done" || (saved !== "open" && task.defaultChecked);
+      }
+    } catch {
+      showStorageNotice();
+    }
+  }
+
+  function updateTotals() {
+    let done = 0;
+    let completeMilestones = 0;
+    for (const milestone of milestones) {
+      const total = milestone.querySelectorAll("input").length;
+      const checked = milestone.querySelectorAll("input:checked").length;
+      milestone.querySelector(".count").textContent = checked + " of " + total + " complete";
+      done += checked;
+      if (checked === total) completeMilestones++;
+    }
+    progress.max = tasks.length;
+    progress.value = done;
+    document.getElementById("task-count").textContent = done + " of " + tasks.length + " tasks complete";
+    document.getElementById("milestone-count").textContent = completeMilestones + " of " + milestones.length + " milestones complete";
+    next.disabled = done === tasks.length;
+  }
+
+  function updateExpandLabel() {
+    expand.textContent = milestones.every(milestone => milestone.open) ? "Collapse all milestones" : "Expand all milestones";
+  }
+
+  document.addEventListener("change", event => {
+    const task = event.target;
+    if (!task.matches('input[type="checkbox"]')) return;
+    try {
+      const key = prefix + task.id;
+      if (task.checked === task.defaultChecked) localStorage.removeItem(key);
+      else localStorage.setItem(key, task.checked ? "done" : "open");
+    } catch {
+      showStorageNotice();
+    }
+    updateTotals();
+  });
+
+  next.addEventListener("click", () => {
+    const task = tasks.find(item => !item.checked);
+    if (task) {
+      task.closest("details").open = true;
+      task.focus();
+    }
+  });
+  expand.addEventListener("click", () => {
+    const open = milestones.some(milestone => !milestone.open);
+    for (const milestone of milestones) milestone.open = open;
+    updateExpandLabel();
+  });
+  for (const milestone of milestones) milestone.addEventListener("toggle", updateExpandLabel);
+
+  window.addEventListener("storage", event => {
+    if (event.key === null || event.key.startsWith(prefix)) {
+      readMarks();
+      updateTotals();
+    }
+  });
+
+  let previousOpen;
+  window.addEventListener("beforeprint", () => {
+    previousOpen ??= milestones.filter(milestone => milestone.open);
+    for (const milestone of milestones) milestone.open = true;
+  });
+  window.addEventListener("afterprint", () => {
+    if (previousOpen) {
+      for (const milestone of milestones) milestone.open = previousOpen.includes(milestone);
+      previousOpen = undefined;
+    }
+  });
+
+  readMarks();
+  updateTotals();
+  const firstOpen = tasks.find(task => !task.checked)?.closest("details");
+  for (const milestone of milestones) milestone.open = milestone === firstOpen;
+  document.getElementById("tools").hidden = false;
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+.dotnet/
+**/bin/
+**/obj/
+artifacts/
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+.env
+.env.*
+!.env.example

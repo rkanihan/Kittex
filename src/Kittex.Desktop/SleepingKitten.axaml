@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Kittex.Desktop.SleepingKitten" Width="260" Height="195">
+  <Canvas Width="260" Height="195">
+    <!-- A kitten curled up on a closed notebook under a flowering twig. -->
+    <Path Stroke="#907771" StrokeThickness="2" Data="M245,10 Q224,27 194,35 Q173,40 145,42 M206,31 Q206,22 211,16 M180,38 L171,29" />
+    <Path Fill="#BBC2A6" Data="M212,29 Q218,13 232,13 Q227,26 212,29 Z M177,38 Q161,47 150,43 Q159,35 177,38 Z" />
+    <Path Fill="#F1BEC7" Stroke="#CF98A2" StrokeThickness="0.8"
+          Data="M194,34 C185,37 182,30 187,27 C179,25 183,17 189,20 C188,12 197,11 199,19 C205,13 210,20 204,25 C213,26 209,34 202,32 C203,40 195,41 194,34 Z M167,29 C158,31 157,25 162,23 C155,20 159,14 164,17 C163,10 170,10 171,17 C176,12 182,17 176,22 C183,23 179,29 173,27 C173,34 166,35 167,29 Z" />
+    <Path Fill="#B37D5D" Data="M193,25 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0 M166,22 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0" />
+    <Path Fill="#EDCAD1" Data="M136,58 Q139,47 148,49 Q147,56 136,58 Z M213,72 Q220,67 224,70 Q221,76 213,72 Z" />
+    <Path Fill="#E9DCD6" Data="M22,172 Q64,164 152,166 Q224,165 244,172 Q204,179 102,179 Q44,178 22,172 Z" />
+    <Path Fill="#D79DA8" Stroke="#674C50" StrokeThickness="2.5"
+          Data="M31,143 L168,135 L226,149 Q231,152 226,156 L85,171 L30,157 Q23,153 31,143 Z" />
+    <Path Fill="#FFF5E5" Stroke="#806364" StrokeThickness="1.5"
+          Data="M30,146 L84,158 L225,145 L225,153 L84,167 L29,155 Q26,151 30,146 Z" />
+    <Path Fill="#ECC0C5" Stroke="#674C50" StrokeThickness="2.5"
+          Data="M31,143 L171,130 L228,143 L83,158 Z" />
+    <Path Stroke="#B79B93" StrokeThickness="1.1" Data="M92,161 L212,149 M46,153 L69,159" />
+    <Path Fill="#A66876" Data="M180,152 L190,151 L190,163 L184,160 L180,164 Z" />
+    <!-- Body, ears and markings share a warm ink outline. -->
+    <Path Fill="#FFF2DB" Stroke="#614B49" StrokeThickness="2.7"
+          Data="M72,135 C66,112 89,83 118,78 C138,73 166,77 179,94 C187,101 191,117 185,129 C177,145 146,146 116,144 C99,146 78,145 72,135 Z" />
+    <Path Fill="#EAC7A5" Data="M134,77 Q151,75 167,85 Q161,95 149,98 Q151,88 143,84 Q140,89 135,90 Q138,83 134,77 Z" />
+    <Path Fill="#FFF5E2" Stroke="#614B49" StrokeThickness="2.6"
+          Data="M45,121 Q44,115 49,103 L49,79 Q50,75 53,78 L70,91 Q82,86 96,91 L112,80 Q116,78 115,84 L112,106 Q118,114 114,126 Q109,141 85,145 Q59,148 50,135 Q45,130 45,121 Z" />
+    <Path Fill="#E8B9B9" Data="M52,83 L54,101 L65,93 Z M108,89 L101,94 L110,101 L112,86 Z" />
+    <Path Fill="#EAC7A5" Data="M71,92 Q80,88 89,91 Q86,98 80,103 Q80,98 78,95 Q75,103 69,105 Q72,98 71,92 Z" />
+    <Path Stroke="#614B49" StrokeThickness="2.4" Data="M55,119 Q60,125 67,119 M85,118 Q91,124 98,118" />
+    <Path Fill="#BD8488" Data="M71,125 Q75,122 80,124 Q79,128 76,129 Q73,128 71,125 Z" />
+    <Path Stroke="#735753" StrokeThickness="1.4" Data="M76,128 Q76,133 71,132 M76,129 Q78,132 81,130 M51,125 L37,122 M51,130 L35,132 M101,126 L118,122 M101,130 L119,133" />
+    <Path Fill="#F9E6CC" Stroke="#614B49" StrokeThickness="2.4"
+          Data="M161,111 C180,99 197,109 198,120 C201,137 179,148 151,148 C134,148 121,146 114,143 C103,138 109,128 120,130 C135,134 154,136 168,129 Q179,123 173,118" />
+    <Path Fill="#E2B994" Data="M186,108 Q193,110 196,116 Q196,125 188,129 Q191,118 185,116 Q183,120 179,121 Q182,113 177,109 Z" />
+    <Path Fill="#FFF3DF" Stroke="#614B49" StrokeThickness="1.8"
+          Data="M77,139 C80,134 89,132 95,137 C100,139 99,145 91,147 C82,149 72,146 77,139 Z" />
+    <Path Stroke="#AF8E80" StrokeThickness="1.3" Data="M83,140 Q80,142 81,145 M89,140 Q86,143 88,145" />
+  </Canvas>
+</UserControl>

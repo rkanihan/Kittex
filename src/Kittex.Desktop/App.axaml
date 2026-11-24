@@ -1,0 +1,58 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Kittex.Desktop.App"
+             Name="Kittex" RequestedThemeVariant="Light">
+  <Application.Styles>
+    <SimpleTheme />
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource Ink}" />
+      <Setter Property="Foreground" Value="{DynamicResource Paper}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="14,7" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#674D56" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Paper}" />
+    </Style>
+    <Style Selector="Button.quiet">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="7,6" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.quiet:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Blush}" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="8,9" />
+      <Setter Property="Margin" Value="0,1" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Blush}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Ink}" />
+    </Style>
+  </Application.Styles>
+  <Application.Resources>
+    <SolidColorBrush x:Key="Paper">#FFFCF8</SolidColorBrush>
+    <SolidColorBrush x:Key="Sidebar">#F8EEEA</SolidColorBrush>
+    <SolidColorBrush x:Key="Card">#FFFEFC</SolidColorBrush>
+    <SolidColorBrush x:Key="Ink">#49383E</SolidColorBrush>
+    <SolidColorBrush x:Key="SecondaryInk">#6E575F</SolidColorBrush>
+    <SolidColorBrush x:Key="Rule">#DFC9C7</SolidColorBrush>
+    <SolidColorBrush x:Key="Blossom">#F1C8CD</SolidColorBrush>
+    <SolidColorBrush x:Key="Blush">#F6DDE0</SolidColorBrush>
+    <SolidColorBrush x:Key="StatusDot">#735D51</SolidColorBrush>
+    <FontFamily x:Key="Wordmark">avares://Kittex/Assets#Instrument Serif</FontFamily>
+  </Application.Resources>
+</Application>

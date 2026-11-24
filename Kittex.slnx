@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Kittex.Core/Kittex.Core.csproj" />
+  <Project Path="src/Kittex.Desktop/Kittex.Desktop.csproj" />
+</Solution>

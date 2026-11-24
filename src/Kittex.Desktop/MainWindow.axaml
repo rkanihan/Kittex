@@ -1,0 +1,111 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Kittex.Desktop"
+        x:Class="Kittex.Desktop.MainWindow"
+        Title="Kittex" Icon="/Assets/Kittex.ico"
+        Width="1100" Height="746" MinWidth="700" MinHeight="490"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}">
+  <Grid ColumnDefinitions="244,*">
+    <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
+      <Grid Margin="19,16,19,14" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+        <TextBlock Text="Kittex" FontFamily="{DynamicResource Wordmark}" FontSize="51" Margin="3,0,0,14" />
+        <Button x:Name="NewThreadButton" Grid.Row="1" Classes="primary" HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center" Click="NewThread">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Width="13" Height="13" Data="M6,0 H7 V6 H13 V7 H7 V13 H6 V7 H0 V6 H6 Z" />
+            <TextBlock Text="New conversation" />
+          </StackPanel>
+        </Button>
+        <TextBox x:Name="SearchInput" Grid.Row="2" Margin="0,15,0,0"
+                 PlaceholderText="Search conversations" MaxLength="300" AutomationProperties.Name="Search conversations"
+                 TextChanged="SearchChanged" />
+        <TextBlock Grid.Row="3" Text="Conversations" FontWeight="SemiBold" FontSize="12"
+                   Foreground="{DynamicResource SecondaryInk}" Margin="3,22,0,8" />
+        <Grid Grid.Row="4">
+          <ListBox x:Name="ThreadList" Background="Transparent" Padding="0" SelectionChanged="ThreadSelectionChanged"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Conversations" />
+          <TextBlock x:Name="NoThreads" IsVisible="False" Margin="3,5,3,0" IsHitTestVisible="False"
+                     TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" FontSize="12" />
+        </Grid>
+        <StackPanel Grid.Row="5" Spacing="3" Margin="0,10,0,0">
+          <Separator Background="{DynamicResource Rule}" Margin="0,0,0,3" />
+          <Button x:Name="ConnectionButton" Classes="quiet" Content="OpenAI settings…" Click="OpenSettings" />
+          <Button Classes="quiet" Content="Development plan ↗" Click="OpenPlan" />
+          <Button x:Name="DiagnosticButton" Classes="quiet" Content="Export diagnostics…" Click="ExportDiagnostics" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <Border Padding="25,16" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="11">
+          <TextBlock x:Name="ThreadHeading" Text="Conversations" FontSize="27" FontFamily="{DynamicResource Wordmark}"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+            <Button x:Name="RenameButton" Classes="quiet" Content="Rename" Click="RenameThread" IsVisible="False" />
+            <Button x:Name="DeleteButton" Classes="quiet" Content="Delete" Click="DeleteThread" IsVisible="False" />
+          </StackPanel>
+          <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" Margin="0,7,0,0" ColumnSpacing="10">
+            <ComboBox x:Name="ConnectionPicker" AutomationProperties.Name="Chat connection" SelectedIndex="0"
+                      Width="127" SelectionChanged="ConnectionChanged">
+              <ComboBoxItem Content="Local demo" />
+              <ComboBoxItem Content="OpenAI API" />
+            </ComboBox>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource StatusDot}" VerticalAlignment="Center" />
+              <TextBlock x:Name="ConnectionState" FontSize="12" Foreground="{DynamicResource SecondaryInk}"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+
+      <Panel Grid.Row="1" ClipToBounds="True">
+        <ScrollViewer x:Name="Transcript" IsVisible="False" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Conversation transcript">
+          <StackPanel x:Name="MessageCards" Margin="25,21,25,18" MaxWidth="746" Spacing="14" />
+        </ScrollViewer>
+        <ScrollViewer x:Name="Welcome" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="25,18,25,20" MaxWidth="602" VerticalAlignment="Center" Spacing="8">
+            <Viewbox Width="177" Height="132" IsHitTestVisible="False">
+              <local:SleepingKitten />
+            </Viewbox>
+            <TextBlock Text="Start a conversation" TextWrapping="Wrap" TextAlignment="Center"
+                       FontFamily="{DynamicResource Wordmark}" FontSize="40" />
+            <TextBlock Text="Try the local demo offline, or connect your OpenAI API key."
+                       TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" />
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+
+      <Border Grid.Row="2" Padding="25,0,25,15">
+        <StackPanel MaxWidth="746" Spacing="7">
+          <Border x:Name="NoticePanel" IsVisible="False" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}"
+                  BorderThickness="1" CornerRadius="7" Padding="11,7">
+            <SelectableTextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </Border>
+          <Border BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="11" Background="{DynamicResource Card}">
+            <Grid RowDefinitions="*,Auto">
+              <TextBox x:Name="Composer" Margin="7,6,7,1" MinHeight="61" MaxHeight="155" AcceptsReturn="True"
+                       TextWrapping="Wrap" PlaceholderText="Write a message…" BorderThickness="0" Background="Transparent"
+                       AutomationProperties.Name="Message" TextChanged="DraftChanged" />
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="11,2,8,8" ColumnSpacing="9">
+                <Button x:Name="RegenerateButton" Classes="quiet" Content="Regenerate reply" Click="Regenerate"
+                        IsVisible="False" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7">
+                  <Button x:Name="StopButton" Classes="primary" Content="Stop" Click="Stop"
+                          IsVisible="False" ToolTip.Tip="Esc" />
+                  <Button x:Name="SendButton" Classes="primary" Content="Send" Click="Send"
+                          ToolTip.Tip="Ctrl+Enter" />
+                </StackPanel>
+              </Grid>
+            </Grid>
+          </Border>
+          <TextBlock Text="Ctrl+Enter to send · Esc to stop" FontSize="11" HorizontalAlignment="Right"
+                     Foreground="{DynamicResource SecondaryInk}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

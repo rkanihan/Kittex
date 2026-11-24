@@ -1,0 +1,41 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore solution
+        run: dotnet restore Kittex.slnx --locked-mode
+
+      - name: Restore offline checks
+        run: dotnet restore tests/Kittex.Core.Checks/Kittex.Core.Checks.csproj --locked-mode --no-dependencies
+
+      - name: Build solution in Release
+        run: dotnet build Kittex.slnx --configuration Release --no-restore
+
+      - name: Build offline checks in Release
+        run: dotnet build tests/Kittex.Core.Checks/Kittex.Core.Checks.csproj --configuration Release --no-restore --no-dependencies
+
+      - name: Run offline checks
+        run: dotnet run --project tests/Kittex.Core.Checks/Kittex.Core.Checks.csproj --configuration Release --no-build

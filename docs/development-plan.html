@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Kittex · Development plan</title>
+  <style>
+    :root { color-scheme: light; --ink: #413238; --muted: #705a60; --rose: #83475a; --rule: #dfcecc; --paper: #fffcf8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.65 system-ui, sans-serif; }
+    main { max-width: 59rem; margin: auto; padding: 3.5rem clamp(1.2rem, 5vw, 4rem) 5rem; }
+    h1, h2, h3 { line-height: 1.15; }
+    h1, h2 { font-family: "Iowan Old Style", Georgia, serif; font-weight: normal; text-wrap: balance; }
+    h1 { font-size: clamp(2.6rem, 7vw, 4.5rem); margin: .65rem 0 .9rem; }
+    h2 { font-size: clamp(1.9rem, 4vw, 2.55rem); margin: 0 0 1.1rem; }
+    h3 { margin: 1.65rem 0 .45rem; font-size: 1.12rem; }
+    p { margin: .55rem 0 1rem; }
+    header > p { max-width: 64ch; }
+    .byline, .sequence { color: var(--muted); font-size: .9rem; }
+    .byline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid var(--rule); padding-bottom: .75rem; }
+    nav { padding: .8rem 0; display: flex; flex-wrap: wrap; column-gap: 1.4rem; row-gap: .35rem; font-size: .92rem; }
+    a { color: var(--rose); text-underline-offset: .2em; overflow-wrap: anywhere; }
+    a:focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; }
+    section { border-top: 1px solid var(--rule); margin-top: 2.4rem; padding-top: 2rem; scroll-margin-top: 1rem; }
+    li { margin: .3rem 0; }
+    dt { font-weight: 650; margin-top: .9rem; }
+    dd { margin: .15rem 0 1rem; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .94rem; }
+    th, td { vertical-align: top; border-bottom: 1px solid var(--rule); padding: .65rem .55rem; }
+    th { color: var(--muted); }
+    th:first-child, td:first-child { padding-left: 0; }
+    tbody th { color: var(--ink); font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    code { font: .93em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+    @media (max-width: 36rem) { main { padding-top: 1.5rem; } th, td { padding: .5rem .3rem; } }
+    @media print {
+      body { background: white; color: black; font-size: 10pt; }
+      main { max-width: none; padding: 0; }
+      nav { display: none; }
+      h2, h3, dt { break-after: avoid; }
+      tr { break-inside: avoid; }
+      p, li, dd { orphans: 3; widows: 3; }
+      a { color: inherit; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="byline"><strong>Kittex · Engineering</strong><time datetime="2026-11-24">November 24, 2026</time></div>
+    <h1>Development plan</h1>
+    <p>Kittex brings a person’s AI accounts, conversations and project files into one desktop workspace. They should be able to tell which model is answering, what it can see, what an action will change, and which account pays for it.</p>
+    <p><strong>First usable release.</strong> Connect two API accounts, stream and stop a conversation, switch models between turns, then quit and reopen the same thread offline. Subscription-backed work sessions follow a separate provider integration milestone.</p>
+  </header>
+  <nav aria-label="Plan contents">
+    <a href="development-checklist.html"><strong>Development checklist</strong></a>
+    <a href="#foundation">Foundation</a><a href="#access">Provider access</a><a href="#architecture">Architecture</a>
+    <a href="#milestones">Milestones</a><a href="#design">Interaction design</a><a href="#performance">Performance</a>
+    <a href="#release">Testing and release</a><a href="#backlog">First sprint</a>
+  </nav>
+
+  <section id="foundation">
+    <h2>Foundation and scope</h2>
+    <p>The current .NET 10 and Avalonia desktop build includes a local demo conversation, saved history and drafts, and an OpenAI API connection. The demo works offline without an account. The OpenAI adapter and Windows credential storage are implemented; live acceptance remains to be verified. Workspace actions are scheduled below.</p>
+    <p>Windows 11 x64 is the first validation target. Avalonia gives macOS and Linux a shared view layer while leaving credential storage, window automation, signing and packaging to each operating system. Native drawing keeps a browser engine off the initial launch path. The runtime choice and performance budgets should be revisited after measuring the first chat release. <a href="https://docs.avaloniaui.net/docs/supported-platforms">Avalonia platform support</a> · <a href="https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core">.NET support policy</a></p>
+    <p>Start with one local profile and direct user-to-provider connections. A Kittex cloud account, hosted model proxy and cross-device sync are independent product decisions. A user with an API key, a person with only a qualifying subscription, and a person working offline must each see a useful and accurate starting state.</p>
+  </section>
+
+  <section id="access">
+    <h2>Accounts, subscriptions and APIs</h2>
+    <p>A connection identifies the provider, account, access method, model catalog, available tools and billing source. One person can keep a personal subscription and a work API account side by side. The composer shows the active connection before sending. On quota exhaustion it offers an explicit switch that identifies the destination account, estimated cost when available, and the conversation data to be shared.</p>
+    <dl>
+      <dt>OpenAI · ChatGPT Plus and API</dt>
+      <dd>Prototype the official Codex app server for Work. Start its managed ChatGPT sign-in, let the browser complete authentication, and query the effective account, models and limits. Test an eligible Plus account through this path. Keep a distinct OpenAI Responses API connection for user-owned API keys. Eligible Pro and Business subscribers can separately claim API credits for an API organization. Plus users should see their Codex entitlement described in Codex terms. <a href="https://developers.openai.com/codex/app-server/">Codex app server</a> · <a href="https://developers.openai.com/codex/auth/">Authentication</a> · <a href="https://developers.openai.com/api/docs/guides/chatgpt-api-credits">API credit eligibility</a></dd>
+      <dt>Anthropic · Claude Max and API</dt>
+      <dd>Use a Claude Console key for integrated chat and Messages API streaming. For Max, prototype a user-launched session in the unmodified Claude Code client, with Anthropic handling sign-in and the user’s own quota. A handoff to the official client is the initial fallback. An embedded client requires review of Anthropic’s hosting terms, preservation of its authentication choices and direct billing to the user. Keep Claude.ai session credentials with Anthropic’s client. <a href="https://code.claude.com/docs/en/legal-and-compliance">Claude Code conditions and credential use</a> · <a href="https://platform.claude.com/docs/en/manage-claude/authentication">Claude API authentication</a></dd>
+      <dt>Google · Gemini</dt>
+      <dd>Connect a Gemini Developer API project with its own key. Display the selected project and the applicable free or paid API tier when known. Personal Google AI plan benefits require verification per surface. Offer a link to the first-party Gemini experience for consumer features available there. <a href="https://ai.google.dev/gemini-api/docs/api-key">API keys</a> · <a href="https://ai.google.dev/gemini-api/docs/pricing">Gemini API pricing</a> · <a href="https://discuss.ai.google.dev/t/question-official-way-for-a-third-party-desktop-app-to-use-a-users-google-ai-pro-ultra-subscription-with-gemini/199349">Google’s clarification on subscription quota</a></dd>
+      <dt>DeepSeek</dt>
+      <dd>Use the user’s DeepSeek API key and platform balance. Map balance exhaustion separately from an invalid key. Verify each advertised model’s streaming and tool support. Offer a first-party handoff for consumer chat. <a href="https://api-docs.deepseek.com/api/deepseek-api/">DeepSeek API authentication</a> · <a href="https://api-docs.deepseek.com/quick_start/error_codes/">Balance and error responses</a></dd>
+      <dt>xAI · Grok</dt>
+      <dd>Use an xAI API key with its API account. Present Grok’s consumer service as a separate destination. Test model listing, streaming, tool schemas and account limits before advertising those features. <a href="https://docs.x.ai/developers/quickstart">Grok API quickstart</a> · <a href="https://docs.x.ai/grok/faq">Grok account and billing FAQ</a></dd>
+      <dt>Other providers and local engines</dt>
+      <dd>Support a user-specified OpenAI-compatible endpoint with an explicit origin, optional key and test connection. Begin with text and streaming. Enable attachments, tools, citations, vision or audio after a capability check. Provide a native adapter for protocols that differ. Bind each credential to its configured origin.</dd>
+    </dl>
+    <p><strong>Acceptance for each route.</strong> Record provider documentation, access method, entitlement tested, supported client version, reported versus inferred limits and last verification date. Test login or key validation, cancellation, expiry, revocation and account removal. Use the provider’s hosted sign-in where available. Keep secrets in an OS vault or the official client’s store. Present a handoff as opening another application. Refresh the matrix before release and after a provider changes its terms or protocol.</p>
+  </section>
+
+  <section id="architecture">
+    <h2>Application architecture</h2>
+    <p>A composer submission becomes a typed turn associated with a project, thread and connection. The coordinator assembles the selected context, calls a provider adapter and records streamed events. In Work, a tool request branches into a permission check, an isolated operation and a recorded result before the model receives the result.</p>
+    <dl>
+      <dt>Desktop shell</dt>
+      <dd>Keep navigation, accessibility, project selection, the composer and task progress in Avalonia. Add view models with the first interactive feature. Render a local view immediately. Move parsing, indexing and network I/O off the UI thread.</dd>
+      <dt>Conversation and provider services</dt>
+      <dd>Use a shared request model with ordered content blocks, attachments, tool calls and cancellation. Adapters implement connection validation, model discovery and an async event stream for deltas, usage, tool requests, errors and completion. Store the exact model and connection on each turn. Preserve provider-specific metadata for diagnostics. Preview omitted or transformed content when a new model cannot accept the previous modality or context length.</dd>
+      <dt>Local data</dt>
+      <dd>Keep projects, threads, messages, run steps, connector grants, annotations and memory references in a versioned SQLite database. Put imported assets in an app-managed directory with content hashes and revision IDs. Store linked files as external references with scoped access. Use atomic transactions and schema migrations with backup and restore. Persist partial streams as interrupted turns and give them an explicit retry action.</dd>
+      <dt>Work execution</dt>
+      <dd>A coordinator journals proposed steps, approvals, running actions and results. Give every operation an ID and file changes a source revision. Stage writes in a temporary location, compare revisions and commit atomically where supported. After interruption, reconcile completed effects before offering a retry. Confine workers to the granted project roots and capabilities using OS enforcement where available. Treat links, junctions and moved files as part of access validation.</dd>
+      <dt>Workers and external content</dt>
+      <dd>Start document conversion, audio, browser control and plugin processes on demand. Give each a versioned message contract, time and memory limits, cancellation and a crash boundary. Imported text, web pages and plugin output enter as data. The trusted permission UI owns file grants, account selection and confirmation for changes outside the workspace.</dd>
+      <dt>Privacy and memory</dt>
+      <dd>Separate conversation history, user-approved project memory and optional personal memory. Show the source of a remembered fact and its scope. Support edit, forget, export, private sessions and deletion of derived indexes. Display which attachments and memories will leave the device. Log timings and error categories locally with credential and prompt redaction. Make diagnostic export a user action.</dd>
+    </dl>
+    <p><strong>Repository growth.</strong> The solution contains <code>src/Kittex.Desktop</code> and a UI-independent <code>src/Kittex.Core</code>, with provider contract checks. Add worker executables when an actual feature needs isolation. Keep OS-specific implementations behind narrow interfaces exercised by the same behavioral tests.</p>
+  </section>
+
+  <section id="milestones">
+    <h2>Delivery milestones</h2>
+    <p>These are effort estimates in engineer-weeks for one experienced desktop developer with access to test accounts. They are planning ranges. Platform approval, signing and provider review can add elapsed time. Each milestone ends with a task someone can perform on a clean profile.</p>
+
+    <h3 id="m0">M0 · Project foundation</h3>
+    <p>Deliver the native shell, brand assets, reproducible dependency restore and offline roadmap. Verify a release build and the desktop launch on Windows.</p>
+
+    <h3 id="m1">M1 · First saved conversation</h3>
+    <p class="sequence">2–4 engineer-weeks · Depends on M0</p>
+    <p>Implement the vault, local profile, database migration, conversation list and cancellable stream. Start with a deterministic test provider, then connect OpenAI’s API. Add message copy, rename, search, delete, regenerate and a visible offline state. Preserve unsent drafts and partial output on close.</p>
+    <p><strong>Done when</strong> a user can connect a key, send a message, stop midway, restart offline, read both turns and remove the connection. A simulated disconnect and a failed write leave a readable thread.</p>
+
+    <h3 id="m2">M2 · Multi-provider chat MVP</h3>
+    <p class="sequence">2–4 engineer-weeks · Depends on M1</p>
+    <p>Add Anthropic’s Messages adapter to exercise a second protocol. Introduce connection profiles, per-turn model identity, model switching, capability-aware attachments and error states for authentication, quota and rate limits. Show usage supplied by the provider and label estimates. Keep a change of billing account explicit.</p>
+    <p><strong>Done when</strong> one conversation contains an OpenAI reply and a Claude reply, each attributed to the correct model and account. Reopen it offline, then continue on either account. Test cancellation, oversized context, unsupported images and a key revoked during a stream. This is the first private alpha, estimated at 4–8 engineer-weeks after setup.</p>
+
+    <h3 id="m3">M3 · Subscription sessions and provider coverage</h3>
+    <p class="sequence">3–6 engineer-weeks · Depends on M2</p>
+    <p>Prototype the Codex app-server sign-in and approvals, then the official Claude Code handoff. Check installed client version, report a missing client clearly and preserve the user’s selected workspace. Add Gemini, DeepSeek, Grok and a configurable compatible endpoint. Test overlapping personal and work accounts. Distinguish native chat, hosted work and external handoff in the picker.</p>
+    <p><strong>Done when</strong> each named provider passes a live opt-in text-stream test with a test account, and each proposed subscription route has either a demonstrated supported flow or a documented first-party destination. Exhausting a subscription must return control to the user before a paid API request.</p>
+
+    <h3 id="m4">M4 · Project workspaces, library and memory</h3>
+    <p class="sequence">3–5 engineer-weeks · Depends on M2 and can proceed alongside M3</p>
+    <p>Add project creation and switching, a scoped file explorer, lazy folder enumeration, filter, import, link, rename, move, trash and reveal in the OS. Distinguish shared reusable library originals from project copies. Build file revision tracking, text and image previews, range or region annotations, full-text search and project instructions. Let users pin source-backed memories and choose what joins a turn.</p>
+    <p><strong>Done when</strong> two projects can reference one library file, annotations survive restart, a moved external file can be relinked, and a changed revision flags stale annotations. A private thread sends only explicitly selected context. Forgetting a memory removes it from future retrieval.</p>
+
+    <h3 id="m5">M5 · Work mode and local actions</h3>
+    <p class="sequence">4–7 engineer-weeks · Depends on M3 for subscription runs and M4 for local project tools</p>
+    <p>Introduce tasks with editable plans, step history, pause, stop and recovery. Start with project search and reads, then staged file writes, diffs, undo and bounded local commands. Show the command, working directory and expected effects before execution. Allow grants for one operation or a defined project scope. Surface native agent approvals through the same visible task history.</p>
+    <p><strong>Done when</strong> a task can inspect a selected folder, propose an edit, wait for review and save a new revision. Denying a write, cancelling a child process, switching projects or restarting during a task preserves the correct files and prevents duplicate changes.</p>
+
+    <h3 id="m6">M6 · Create, edit and annotate artifacts</h3>
+    <p class="sequence">5–9 engineer-weeks · Depends on M4–M5</p>
+    <p>Introduce a document worker and versioned artifact operations. Start with text and Markdown. In DOCX, edit paragraphs and styles with tracked changes. In XLSX, support cells, formulas and chart data. In PPTX, work with slides, text and asset placement. Generate PDFs and support page replacement, anchored annotations and a defined subset of text edits. Evaluate Open XML tooling and a separately licensed rendering engine against a representative file corpus before committing to an editor.</p>
+    <p><strong>Done when</strong> a user can create and revise an example in each of the four formats, compare the result, preview it and export a file that reopens in an independent reader. The regression corpus checks formula results, page/slide anchors, layout and preservation of untouched content. Explain unsupported edits before saving and preserve the original.</p>
+
+    <h3 id="m7">M7 · Connectors, external plugins and MCP</h3>
+    <p class="sequence">3–6 engineer-weeks · Depends on M5</p>
+    <p>Implement an MCP client for local stdio and remote Streamable HTTP. Negotiate a supported protocol revision and discover tools, resources and prompts. Route calls through Work’s grants and cancellation. Provide provider-hosted OAuth, read/write scopes and per-project enablement. Add a local plugin manifest with versioned contracts, publisher identity, requested resources and an isolated host. Pilot one read-only cloud file connector before adding write-back with version checks. <a href="https://modelcontextprotocol.io/specification/latest">MCP specification</a> · <a href="https://modelcontextprotocol.io/specification/latest/basic/transports">MCP transports</a></p>
+    <p><strong>Done when</strong> a local fixture server, an authenticated remote server and the pilot connector can each supply a cited resource to a project. Disconnecting revokes local access, disabling a plugin stops its process, and a crashed server leaves the desktop responsive. Test consent on scope changes and conflicting remote writes.</p>
+
+    <h3 id="m8">M8 · Browser, computer use and voice control</h3>
+    <p class="sequence">5–9 engineer-weeks · Depends on M5 and can overlap M6 and M7</p>
+    <p>Deliver browser control first in a dedicated, visible profile, with a selected tab, navigation history, manual takeover and stop. Add Windows accessibility-based interaction and a window-scoped capture fallback. Review permissions separately on macOS and Linux. Add push-to-talk, editable dictation, a short command vocabulary, spoken responses, interruption and microphone device selection. Make local or hosted speech processing visible before recording.</p>
+    <p><strong>Done when</strong> the user can dictate a task, inspect its transcript, direct it to a chosen tab or window, take control and stop by keyboard. Test microphone denial, device loss, unexpected window focus, sign-in handoff and provider timeout. Sensitive input stays with the user. Sending a message, submitting a form or purchasing requires a visible review of the destination and contents.</p>
+
+    <h3 id="m9">M9 · Desktop release</h3>
+    <p class="sequence">3–6 engineer-weeks for Windows · Depends on the release candidate from M3–M8</p>
+    <p>Profile long-running sessions, finish accessibility review and migration recovery, package and sign a Windows installer, and exercise update and rollback. Publish the tested provider and file-format matrix. Budget macOS signing/notarization and Linux packaging separately after native input and keychain trials on those systems.</p>
+    <p><strong>Done when</strong> a fresh Windows profile can install, connect, chat, edit an artifact, update and recover its project using a backup. A distribution target is marked supported only after its own installation, assistive-technology, vault and native-action checks pass.</p>
+  </section>
+
+  <section id="design">
+    <h2>Interaction and visual design</h2>
+    <p>Use a compact project and thread list beside one working surface. Chat puts the model picker, attachments and composer next to the conversation. Work uses the same project context with a task log and artifact diff. Open the file inspector on demand and collapse navigation at narrow widths. Preserve draft, scroll position and selection when switching modes.</p>
+    <p>Use warm white paper (#FFFCF8), plum ink (#49383E), blossom pink (#F1C8CD) and fine dividers (#DFC9C7). Keep pink for small accents and selection fills, with dark ink for readable text. The local Instrument Serif wordmark, sleeping kitten and flowering twig establish the identity. Reserve illustration for empty states and onboarding so a long conversation or spreadsheet has the available space. Prefer flat rectangular panes, compact lists, native window controls and modest corners where a control needs a boundary.</p>
+    <p>Design the connection picker, empty project, interrupted run and quota-exhausted state before expanding the catalog. Keyboard access covers mode changes, provider selection, file search, push-to-talk and cancellation. Test focus restoration after dialogs, screen-reader announcements at turn boundaries, 200% scale, high contrast, reduced motion and selection cues that remain identifiable without color.</p>
+  </section>
+
+  <section id="performance">
+    <h2>Performance budgets</h2>
+    <p>Proposed Windows release gates on a four-core laptop with 8 GB RAM, integrated graphics and SSD storage. Establish a named reference machine in M1 and retain OS, runtime, build, power profile and fixture size with every report. These numbers are targets for the product.</p>
+    <p>A single preliminary run on development hardware measured 3.97 seconds to a UI Automation-observed usable composer, 188.78 MiB process-tree private memory, and 0.281% CPU over 5.10 seconds after a two-second settle. The machine used a Ryzen 5 5600X, 32 GiB RAM and Windows 11. OS cache state was uncontrolled. This is not the planned reference baseline.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Interaction</th><th scope="col">Initial target</th><th scope="col">How to verify</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Launch to usable shell</th><td>p95 ≤ 2 s cold and ≤ 1 s warm</td><td>Time process creation to the first painted frame that accepts input. Collect 20 cold starts across reset OS caches and 30 warm starts. Exclude installer and SDK build time.</td></tr>
+        <tr><th scope="row">Idle footprint</th><td>≤ 150 MiB private bytes and &lt; 1% total CPU</td><td>Sum the app and its child processes one minute after opening an empty profile. Sample CPU for the following minute. Repeat after closing every worker.</td></tr>
+        <tr><th scope="row">Input and streaming</th><td>p95 ≤ 50 ms for input and local stream updates</td><td>Replay timestamped deltas while scrolling a 10,000-message thread. Measure adapter receipt to paint separately from provider time to first token.</td></tr>
+        <tr><th scope="row">Explorer and search</th><td>First entries ≤ 200 ms and indexed results ≤ 300 ms p95</td><td>Use a fixture with 50,000 local files. Compare first-open and warm search. Cancel during indexing, rename a folder and confirm the UI remains usable.</td></tr>
+      </tbody>
+    </table></div>
+    <p>Load only the shell and minimal local state before first paint. Defer model discovery, network checks and index maintenance. Virtualize long lists, coalesce stream updates to frame cadence, bound preview caches and shut down idle workers. Compare framework-dependent and self-contained builds, ReadyToRun and trimming on measured startup, package size and compatibility before selecting distribution settings.</p>
+  </section>
+
+  <section id="release">
+    <h2>Testing, release and risk</h2>
+    <p>The private GitHub origin is <code>rkanihan/Kittex</code>. A lean CI workflow is present and awaits hosted verification.</p>
+    <ul>
+      <li><strong>Every change.</strong> Restore locked packages and compile Release. From M1, run unit and fixture-based provider tests on each change, with fixtures for partial UTF-8, streamed tool arguments, cancellation, auth failures, quota exhaustion and retry-after. Keep secrets out of fixtures and CI output.</li>
+      <li><strong>Every data or tool change.</strong> Exercise migrations on old projects, interrupted writes, simultaneous edits, moved files, denied permissions and repeated commands. Verify original bytes and revision history. Keep a small round-trip artifact corpus plus a heavier scheduled compatibility suite.</li>
+      <li><strong>Before each alpha or beta.</strong> Run desktop UI smoke tests, accessibility checks and release-mode performance samples. Exercise multiple providers using opt-in live accounts and spending limits. Record client versions and recheck subscription eligibility. If a route changes, disable that route independently and explain the available alternatives in the picker.</li>
+      <li><strong>Before distribution.</strong> Review native dependency licenses, accessible third-party notices, installer signing and update verification. Test backup restoration, disk-full behavior, downgrade compatibility and uninstall choices for user data. Stage releases through internal, opt-in beta and stable channels with a way to withdraw an update.</li>
+    </ul>
+    <p><strong>Decisions to close.</strong> In M3, verify acceptable subscription workflows using real accounts. In M4, test the library’s link/copy behavior with people who share source files across projects. In M6, choose format engines using edit fidelity, license cost, offline capability and worker footprint. In M8, prove scoped input and takeover on each OS before scheduling broad computer access. Keep each decision with its evidence and revisit trigger in the repository.</p>
+  </section>
+
+  <section id="backlog">
+    <h2>First implementation sprint</h2>
+    <ol>
+      <li>Record a release-shell baseline on the reference Windows machine and add a locked restore/build check to CI once the repository host is selected.</li>
+      <li>Define connection, model, conversation, turn and stream-event types. Drive a scripted adapter through normal completion, cancellation and connection loss.</li>
+      <li>Add a SQLite migration for conversations and turns. Write an interrupted turn to disk, reopen it offline and exercise recovery.</li>
+      <li>Build the chat list, composer, stop control and keyboard path against the scripted adapter. Confirm the user can tell which account will receive the next turn.</li>
+      <li>Implement the Windows credential store and the OpenAI API adapter. Verify one explicit live request, revoke the key, remove the account and inspect a redacted diagnostic export.</li>
+    </ol>
+    <p><strong>Sprint demonstration.</strong> Open Kittex, select an account, send and stop a response, close the app, disconnect the network, and reopen that conversation. The next milestone repeats the workflow across two providers.</p>
+  </section>
+</main>
+</body>
+</html>
