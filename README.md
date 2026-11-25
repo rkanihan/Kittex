@@ -1,10 +1,10 @@
 # Kittex
 
-Kittex is a kitten-themed desktop workspace for AI conversations and project work. The current Windows build opens a local demo chat that runs offline without a provider account. Conversations and drafts are saved locally; replies can be stopped, copied, or regenerated, and conversations can be searched, renamed, and deleted. The app also includes an OpenAI API connection with Windows credential storage and a link to the bundled development plan.
+Kittex is a kitten-themed desktop workspace for AI conversations and project work. The current Windows build opens a local demo chat that runs offline without a provider account. Conversations and drafts are saved locally; replies can be stopped, copied, or regenerated, and conversations can be searched, renamed, and deleted. The app also supports named OpenAI and Anthropic API profiles with Windows credential storage and links to the bundled development plan and checklist.
 
 **[Read the full development plan](docs/development-plan.html)** for the provider access matrix, architecture, milestones, acceptance checks, performance targets and first sprint. Open the HTML file locally to read or print it.
 
-The local chat flow and provider fixtures have been checked. An injected 401 verified the visible error and redacted diagnostics export. A live OpenAI request and the full live acceptance scenario still need verification. An OpenAI API key and model are required for the optional API connection; API billing applies.
+To use an API account, add a named OpenAI or Anthropic profile and enter its API key and model ID. You can validate the key and list models, select a discovered model, or enter a model ID manually. For an Anthropic key that spans workspaces, supply the optional workspace ID. You can attach supported PNG, JPEG, GIF or WebP images, PDFs, and UTF-8 text files; Kittex explains unsupported inputs before sending and previews any context or earlier attachments that a newly selected model cannot accept. Switching billing accounts or continuing with omitted attachments requires review. Provider-reported usage and the account, model and attachments associated with each turn are kept with the conversation. API billing applies; the local demo remains available without an account. Offline core, attachment, model-switch, oversized-context, fragmented-stream and multi-provider fixture checks passed. Live OpenAI and Anthropic response verification and live multi-provider acceptance remain open.
 
 ## Run from source
 
@@ -43,4 +43,4 @@ Launch `artifacts/win-x64/Kittex.exe`. Keep the output directory together. It co
 | `tests/Kittex.Core.Checks/` | Local history and provider fixture checks |
 | `docs/development-plan.html` | Canonical development plan, copied into build and publish output |
 
-Windows 11 x64 is the first tested target. The roadmap schedules account connections, chat and work modes, artifact editing, integrations and computer control. The first chat milestone has local history and a cancellable demo; live API acceptance remains open.
+Windows 11 x64 is the first tested target. The roadmap schedules account connections, chat and work modes, artifact editing, integrations and computer control. The first chat milestone has local history and a cancellable demo; multi-provider acceptance remains in progress.

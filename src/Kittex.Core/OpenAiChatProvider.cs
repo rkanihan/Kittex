@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using static Kittex.Core.ProviderHttp;
 
 namespace Kittex.Core;
 
@@ -19,7 +20,10 @@ public enum OpenAiChatError
     Transport,
     InvalidResponse,
     Incomplete,
-    ProviderFailure
+    ProviderFailure,
+    QuotaExhausted,
+    ContextTooLarge,
+    UnsupportedContent
 }
 
 public sealed class OpenAiChatException : InvalidOperationException
@@ -32,7 +36,6 @@ public sealed class OpenAiChatException : InvalidOperationException
 public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey) : IChatProvider
 {
     private static readonly Uri ResponsesEndpoint = new("https://api.openai.com/v1/responses");
-    private const string EventStreamMediaType = "text/event-stream";
 
     public async IAsyncEnumerable<StreamEvent> StreamAsync(
         ChatConnection connection,
@@ -44,64 +47,182 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
             throw new OpenAiChatException(OpenAiChatError.Configuration, "Enter an OpenAI model before sending a message.");
 
         if (history.Count == 0 || history.Any(turn =>
-            turn.Role is not ("user" or "assistant") || turn.Text is null))
+            turn.Role is not ("user" or "assistant") || turn.Text is null ||
+            (turn.Role == "user" && turn.Text.Length == 0 && turn.Attachments.Count == 0)))
         {
             throw new OpenAiChatException(OpenAiChatError.Configuration, "The conversation contains invalid OpenAI message history.");
         }
 
+        var capabilities = ChatContextInspector.GetCapabilities(OpenAi, connection.Model);
+        if (!capabilities.SupportsChat)
+            throw new OpenAiChatException(OpenAiChatError.UnsupportedContent, $"OpenAI model “{connection.Model}” does not support chat responses.");
+
+        if (capabilities.MaxContextTokens is { } maxTokens && ChatContextInspector.EstimateHistoryTokens(history) > maxTokens)
+        {
+            throw new OpenAiChatException(OpenAiChatError.ContextTooLarge,
+                $"This conversation exceeds {connection.Model}’s {maxTokens:N0}-token context limit.");
+        }
+
+        var key = ReadKey();
+        var input = await BuildInputAsync(connection, capabilities, history, cancellationToken).ConfigureAwait(false);
         using var request = new HttpRequestMessage(HttpMethod.Post, ResponsesEndpoint)
         {
             Content = JsonContent.Create(new
             {
                 model = connection.Model,
-                input = history.Select(turn => new { role = turn.Role, content = turn.Text }).ToArray(),
+                input,
                 stream = true,
                 store = false
             })
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ReadKey());
+        Authenticate(request, OpenAi, key);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (!response.IsSuccessStatusCode)
-            throw CreateStatusError(response.StatusCode);
+        {
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                throw new OpenAiChatException(OpenAiChatError.ModelNotFound, "OpenAI could not find the selected model.");
+
+            throw AsOpenAiError(await ReadStatusErrorAsync(response, OpenAi, cancellationToken).ConfigureAwait(false));
+        }
 
         if (!string.Equals(response.Content.Headers.ContentType?.MediaType, EventStreamMediaType, StringComparison.OrdinalIgnoreCase))
             throw new OpenAiChatException(OpenAiChatError.InvalidResponse, "OpenAI returned an unexpected response format.");
 
-        using var reader = new StreamReader(
-            await OpenStreamAsync(response, cancellationToken).ConfigureAwait(false),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true),
-            detectEncodingFromByteOrderMarks: false);
+        using var reader = CreateEventReader(await OpenStreamAsync(response, cancellationToken).ConfigureAwait(false));
+        var sawTextDelta = false;
 
-        while (await ReadEventDataAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
+        while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (data == "[DONE]")
                 break;
 
-            var (type, delta, errorCode) = ParseEvent(data);
+            var (type, delta, completedText, usage, failure) = ParseEvent(data);
+            if (!sawTextDelta && type == "response.completed" && completedText is { Length: > 0 })
+            {
+                yield return new StreamEvent(completedText);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            if (usage is not null)
+            {
+                yield return new StreamEvent("", usage);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            if (failure is not null)
+                throw failure;
+
             switch (type)
             {
                 case "response.output_text.delta":
                 case "response.refusal.delta":
                     if (delta is { Length: > 0 })
+                    {
+                        sawTextDelta = true;
                         yield return new StreamEvent(delta);
+                    }
                     break;
                 case "response.completed":
                     yield break;
                 case "response.incomplete":
                     throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was incomplete.");
-                case "response.failed":
                 case "response.cancelled":
-                case "error":
-                    throw CreateProviderError(errorCode);
+                    throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was cancelled.");
             }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         throw new OpenAiChatException(OpenAiChatError.Incomplete, "The OpenAI stream ended before the response was complete.");
+    }
+
+    private static async Task<object[]> BuildInputAsync(
+        ChatConnection connection,
+        ModelCapabilities capabilities,
+        IReadOnlyList<ChatTurn> history,
+        CancellationToken cancellationToken)
+    {
+        var items = new object[history.Count];
+        long totalAttachmentBytes = 0;
+        for (int index = 0; index < history.Count; index++)
+        {
+            var turn = history[index];
+            if (turn.Attachments.Count == 0)
+            {
+                items[index] = new { role = turn.Role, content = turn.Text };
+                continue;
+            }
+
+            if (turn.Role != "user")
+                throw new OpenAiChatException(OpenAiChatError.Configuration, "Only user messages can include attachments.");
+
+            var blocks = new List<object>(turn.Attachments.Count + 1);
+            foreach (var attachment in turn.Attachments)
+            {
+                if (ChatContextInspector.CheckAttachmentCompatibility(connection with { Provider = OpenAi }, capabilities, attachment) is { } issue)
+                    throw new OpenAiChatException(OpenAiChatError.UnsupportedContent, issue);
+
+                byte[] bytes;
+                try
+                {
+                    bytes = await attachment.ReadBytesAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    throw new OpenAiChatException(OpenAiChatError.Configuration,
+                        $"Kittex couldn’t read the attached file “{attachment.FileName}”.");
+                }
+
+                if (ChatAttachmentValidator.VerifyPayloadBytes(attachment, bytes) is { } payloadError)
+                    throw new OpenAiChatException(OpenAiChatError.UnsupportedContent, payloadError);
+
+                totalAttachmentBytes += bytes.LongLength;
+                if (capabilities.MaxTotalAttachmentBytes > 0 && totalAttachmentBytes > capabilities.MaxTotalAttachmentBytes)
+                {
+                    throw new OpenAiChatException(OpenAiChatError.ContextTooLarge,
+                        $"Combined attachments exceed OpenAI’s {ChatAttachmentValidator.FormatSize(capabilities.MaxTotalAttachmentBytes)} request limit.");
+                }
+
+                switch (attachment.Kind)
+                {
+                    case ChatAttachmentKind.Image:
+                        blocks.Add(new
+                        {
+                            type = "input_image",
+                            image_url = $"data:{attachment.MediaType};base64,{Convert.ToBase64String(bytes)}",
+                            detail = "auto"
+                        });
+                        break;
+                    case ChatAttachmentKind.Pdf:
+                        blocks.Add(new
+                        {
+                            type = "input_file",
+                            filename = attachment.FileName,
+                            file_data = $"data:application/pdf;base64,{Convert.ToBase64String(bytes)}"
+                        });
+                        break;
+                    case ChatAttachmentKind.Text:
+                        blocks.Add(new
+                        {
+                            type = "input_text",
+                            text = $"Attached file ({attachment.FileName}):\n{ChatAttachmentValidator.DecodeUtf8Text(bytes)}"
+                        });
+                        break;
+                }
+            }
+
+            if (turn.Text.Length > 0)
+                blocks.Add(new { type = "input_text", text = turn.Text });
+
+            items[index] = new { role = turn.Role, content = blocks.ToArray() };
+        }
+
+        return items;
     }
 
     private string ReadKey()
@@ -119,7 +240,7 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
         if (string.IsNullOrEmpty(key))
             throw new OpenAiChatException(OpenAiChatError.Configuration, "Save an OpenAI API key before sending a message.");
 
-        if (key.Any(character => character is < '!' or > '~'))
+        if (!IsValidKey(key))
             throw new OpenAiChatException(OpenAiChatError.Configuration, "The saved OpenAI API key has an invalid format.");
 
         return key;
@@ -152,32 +273,11 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
         }
     }
 
-    private static async Task<string?> ReadEventDataAsync(StreamReader reader, CancellationToken cancellationToken)
+    private static async Task<string?> ReadEventAsync(StreamReader reader, CancellationToken cancellationToken)
     {
-        StringBuilder? data = null;
         try
         {
-            while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
-            {
-                if (line.Length == 0)
-                {
-                    if (data is { Length: > 0 })
-                        return data.ToString();
-
-                    data = null;
-                    continue;
-                }
-
-                if (line == "data" || line.StartsWith("data:", StringComparison.Ordinal))
-                {
-                    int offset = line.Length > 5 && line[5] == ' ' ? 6 : Math.Min(5, line.Length);
-                    if (data is null)
-                        data = new StringBuilder();
-                    else
-                        data.Append('\n');
-                    data.Append(line, offset, line.Length - offset);
-                }
-            }
+            return await ReadEventDataAsync(reader, cancellationToken).ConfigureAwait(false);
         }
         catch (DecoderFallbackException)
         {
@@ -189,11 +289,9 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
             cancellationToken.ThrowIfCancellationRequested();
             throw new OpenAiChatException(OpenAiChatError.Transport, "The connection to OpenAI was interrupted.");
         }
-
-        return null;
     }
 
-    private static (string Type, string? Delta, string? ErrorCode) ParseEvent(string data)
+    private static (string Type, string? Delta, string? CompletedText, TokenUsage? Usage, OpenAiChatException? Failure) ParseEvent(string data)
     {
         try
         {
@@ -201,27 +299,50 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
             JsonElement root = json.RootElement;
             if (GetString(root, "type") is { Length: > 0 } type)
             {
+                var response = GetProperty(root, "response");
                 switch (type)
                 {
                     case "response.output_text.delta":
                     case "response.refusal.delta":
                         if (GetString(root, "delta") is { } delta)
-                            return (type, delta, null);
+                            return (type, delta, null, null, null);
                         break;
+                    case "response.output_item.added":
+                        if (IsToolCallItem(GetProperty(root, "item")))
+                            return (type, null, null, null, UnsupportedToolAction());
+                        return (type, null, null, null, null);
+                    case "response.function_call_arguments.delta":
+                    case "response.function_call_arguments.done":
+                    case "response.custom_tool_call_input.delta":
+                    case "response.custom_tool_call_input.done":
+                    case "response.mcp_call_arguments.delta":
+                    case "response.mcp_call_arguments.done":
+                        return (type, null, null, null, UnsupportedToolAction());
                     case "response.completed":
-                        if (GetString(GetProperty(root, "response"), "status") == "completed")
-                            return (type, null, null);
+                        if (GetString(response, "status") == "completed")
+                        {
+                            if (ContainsToolCall(response))
+                                return (type, null, null, ReadUsage(response), UnsupportedToolAction());
+                            return (type, null, ExtractCompletedText(response), ReadUsage(response), null);
+                        }
                         break;
+                    case "response.incomplete":
+                    case "response.cancelled":
+                        return (type, null, null, ReadUsage(response), null);
                     case "response.failed":
-                        return (type, null, GetString(GetProperty(GetProperty(root, "response"), "error"), "code"));
+                        return (type, null, null, ReadUsage(response),
+                            AsOpenAiError(CreateError(OpenAi, GetProperty(response, "error")), streaming: true));
                     case "error":
-                        return (type, null, GetString(root, "code"));
+                        var errorPayload = GetProperty(root, "error");
+                        if (errorPayload.ValueKind != JsonValueKind.Object)
+                            errorPayload = root;
+                        return (type, null, null, null, AsOpenAiError(CreateError(OpenAi, errorPayload), streaming: true));
                     default:
-                        return (type, null, null);
+                        return (type, null, null, null, null);
                 }
             }
         }
-        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        catch (JsonException)
         {
             // Omit the raw stream event from the error shown to the user.
         }
@@ -229,33 +350,81 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
         throw new OpenAiChatException(OpenAiChatError.InvalidResponse, "OpenAI sent a malformed response stream event.");
     }
 
-    private static JsonElement GetProperty(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default;
+    private static bool IsToolCallItem(JsonElement item) =>
+        GetString(item, "type") is "function_call" or "custom_tool_call" or "mcp_call" or "computer_call";
 
-    private static string? GetString(JsonElement element, string name)
+    private static bool ContainsToolCall(JsonElement response)
     {
-        JsonElement value = GetProperty(element, name);
-        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        var output = GetProperty(response, "output");
+        if (output.ValueKind != JsonValueKind.Array)
+            return false;
+
+        foreach (var item in output.EnumerateArray())
+        {
+            if (IsToolCallItem(item))
+                return true;
+        }
+
+        return false;
     }
 
-    private static bool IsTransportError(Exception error) =>
-        error is HttpRequestException or IOException or InvalidOperationException or OperationCanceledException;
-
-    private static OpenAiChatException CreateStatusError(HttpStatusCode status) => status switch
+    private static string? ExtractCompletedText(JsonElement response)
     {
-        HttpStatusCode.Unauthorized => new(OpenAiChatError.Unauthorized, "OpenAI rejected the API key. Update the key in OpenAI settings."),
-        HttpStatusCode.Forbidden => new(OpenAiChatError.Forbidden, "OpenAI denied access. Check the API key permissions for this model."),
-        HttpStatusCode.NotFound => new(OpenAiChatError.ModelNotFound, "OpenAI could not find the selected model."),
-        HttpStatusCode.TooManyRequests => new(OpenAiChatError.RateLimit, "OpenAI rejected the request because of a rate or quota limit."),
-        >= HttpStatusCode.InternalServerError => new(OpenAiChatError.Unavailable, "OpenAI is temporarily unavailable."),
-        _ => new(OpenAiChatError.Rejected, $"OpenAI rejected the request (HTTP {(int)status}).")
-    };
+        var output = GetProperty(response, "output");
+        if (output.ValueKind != JsonValueKind.Array)
+            return null;
 
-    private static OpenAiChatException CreateProviderError(string? code) => code switch
+        StringBuilder? text = null;
+        foreach (var item in output.EnumerateArray())
+        {
+            if (GetString(item, "type") != "message")
+                continue;
+
+            var content = GetProperty(item, "content");
+            if (content.ValueKind != JsonValueKind.Array)
+                continue;
+
+            foreach (var part in content.EnumerateArray())
+            {
+                var partType = GetString(part, "type");
+                var fragment = partType switch
+                {
+                    "output_text" => GetString(part, "text"),
+                    "refusal" => GetString(part, "refusal"),
+                    _ => null
+                };
+                if (!string.IsNullOrEmpty(fragment))
+                {
+                    text ??= new StringBuilder();
+                    text.Append(fragment);
+                }
+            }
+        }
+
+        return text?.ToString();
+    }
+
+    private static TokenUsage? ReadUsage(JsonElement response)
     {
-        "invalid_api_key" => CreateStatusError(HttpStatusCode.Unauthorized),
-        "rate_limit_exceeded" or "insufficient_quota" => CreateStatusError(HttpStatusCode.TooManyRequests),
-        "server_error" or "server_is_overloaded" => CreateStatusError(HttpStatusCode.ServiceUnavailable),
-        _ => new(OpenAiChatError.ProviderFailure, "OpenAI could not complete the response.")
-    };
+        var usage = GetProperty(response, "usage");
+        long? input = GetTokenCount(usage, "input_tokens");
+        long? output = GetTokenCount(usage, "output_tokens");
+        return input is not null || output is not null ? new TokenUsage(input, output) : null;
+    }
+
+    private static OpenAiChatException UnsupportedToolAction() =>
+        new(OpenAiChatError.UnsupportedContent, "OpenAI returned a tool action that this chat does not support.");
+
+    private static OpenAiChatException AsOpenAiError(ProviderServiceException error, bool streaming = false) =>
+        new(error.Kind switch
+        {
+            ProviderErrorKind.InvalidKey => OpenAiChatError.Unauthorized,
+            ProviderErrorKind.AccessDenied => OpenAiChatError.Forbidden,
+            ProviderErrorKind.RateLimited => OpenAiChatError.RateLimit,
+            ProviderErrorKind.QuotaExhausted => OpenAiChatError.QuotaExhausted,
+            ProviderErrorKind.ContextTooLarge => OpenAiChatError.ContextTooLarge,
+            ProviderErrorKind.UnsupportedContent => OpenAiChatError.UnsupportedContent,
+            ProviderErrorKind.Unavailable => OpenAiChatError.Unavailable,
+            _ => streaming ? OpenAiChatError.ProviderFailure : OpenAiChatError.Rejected
+        }, error.Message);
 }

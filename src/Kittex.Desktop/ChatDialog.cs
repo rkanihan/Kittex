@@ -36,12 +36,13 @@ internal sealed class ChatDialog : Window
         return block;
     }
 
-    public void AddField(string label, Control input)
+    public StackPanel AddField(string label, Control input)
     {
         var field = new StackPanel { Spacing = 5 };
         field.Children.Add(new Label { Content = label, Target = input, Padding = new Thickness(0) });
         field.Children.Add(input);
         _fields.Children.Add(field);
+        return field;
     }
 
     public Button AddButton(string text, bool primary = false)

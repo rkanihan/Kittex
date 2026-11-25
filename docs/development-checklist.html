@@ -68,8 +68,8 @@
     <p>Open a milestone to see its tasks. Check each item when you can verify the result. The final milestone covers the first stable Windows release.</p>
   </header>
   <div class="progress-panel">
-    <div class="status" role="status"><strong id="task-count">19 of 122 tasks complete</strong><span id="milestone-count">1 of 10 milestones complete</span></div>
-    <progress id="progress" aria-label="Completed development tasks" value="19" max="122"></progress>
+    <div class="status" role="status"><strong id="task-count">29 of 126 tasks complete</strong><span id="milestone-count">1 of 10 milestones complete</span></div>
+    <progress id="progress" aria-label="Completed development tasks" value="29" max="126"></progress>
     <p class="save-note" id="save-note">The initial marks reflect the project on November 24, 2026. Your changes are saved in this browser for this copy of the checklist.</p>
     <noscript><p>Enable JavaScript to update totals and save changes.</p></noscript>
   </div>
@@ -128,25 +128,25 @@
       </div>
     </details>
     <details id="m2">
-      <summary><span class="marker" aria-hidden="true"></span><span class="number">M2</span><span class="milestone-title">Multi-provider chat MVP</span><span class="count">0 of 12 complete</span></summary>
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M2</span><span class="milestone-title">Multi-provider chat MVP</span><span class="count">10 of 12 complete</span></summary>
       <div class="tasks">
         <a class="notes" href="development-plan.html#m2">Read milestone in the plan</a>
         <h3>Accounts and switching</h3>
         <ul>
           <li><label><input type="checkbox" id="m2-anthropic"> <span>Stream an Anthropic Messages response using a user-owned API key.</span></label></li>
-          <li><label><input type="checkbox" id="m2-profiles"> <span>Save multiple named connection profiles and validate each account separately.</span></label></li>
-          <li><label><input type="checkbox" id="m2-catalog"> <span>Discover available models and show the active provider, model and billing account in the composer.</span></label></li>
-          <li><label><input type="checkbox" id="m2-identity"> <span>Record the connection and exact model on each turn so older replies keep their attribution.</span></label></li>
-          <li><label><input type="checkbox" id="m2-switch"> <span>Switch models between turns and preview any context or attachments the new model cannot accept.</span></label></li>
-          <li><label><input type="checkbox" id="m2-attachments"> <span>Accept supported file or image inputs and explain unsupported inputs before sending.</span></label></li>
-          <li><label><input type="checkbox" id="m2-usage"> <span>Display provider-reported usage and distinguish any local estimates.</span></label></li>
-          <li><label><input type="checkbox" id="m2-limits"> <span>Handle invalid credentials, rate limiting and exhausted quota with recovery actions.</span></label></li>
-          <li><label><input type="checkbox" id="m2-billing"> <span>Require a deliberate account choice before a turn can move to another billing source.</span></label></li>
+          <li><label><input type="checkbox" id="m2-profiles" checked> <span>Save multiple named connection profiles and validate each account separately.</span></label></li>
+          <li><label><input type="checkbox" id="m2-catalog" checked> <span>Discover available models and show the active provider, model and billing account in the composer.</span></label></li>
+          <li><label><input type="checkbox" id="m2-identity" checked> <span>Record the connection and exact model on each turn so older replies keep their attribution.</span></label></li>
+          <li><label><input type="checkbox" id="m2-switch" checked> <span>Switch models between turns and preview any context or attachments the new model cannot accept.</span></label></li>
+          <li><label><input type="checkbox" id="m2-attachments" checked> <span>Accept supported file or image inputs and explain unsupported inputs before sending.</span></label></li>
+          <li><label><input type="checkbox" id="m2-usage" checked> <span>Display provider-reported usage and distinguish any local estimates.</span></label></li>
+          <li><label><input type="checkbox" id="m2-limits" checked> <span>Handle invalid credentials, rate limiting and exhausted quota with recovery actions.</span></label></li>
+          <li><label><input type="checkbox" id="m2-billing" checked> <span>Require a deliberate account choice before a turn can move to another billing source.</span></label></li>
         </ul>
         <h3>Private alpha acceptance</h3>
         <ul>
-          <li><label><input type="checkbox" id="m2-stream-tests"> <span>Replay fragmented stream data, tool arguments, cancellation and a mid-stream credential failure in fixture tests.</span></label></li>
-          <li><label><input type="checkbox" id="m2-context-tests"> <span>Exercise oversized context and an unsupported image with both provider profiles.</span></label></li>
+          <li><label><input type="checkbox" id="m2-stream-tests" checked> <span>Replay fragmented stream data, tool arguments, cancellation and a mid-stream credential failure in fixture tests.</span></label></li>
+          <li><label><input type="checkbox" id="m2-context-tests" checked> <span>Exercise oversized context and an unsupported image with both provider profiles.</span></label></li>
           <li><label><input type="checkbox" id="m2-accept"> <span>Save a thread with one reply from each provider, reopen it offline and continue on either account with the correct attribution.</span></label></li>
         </ul>
       </div>
@@ -306,9 +306,16 @@
       </div>
     </details>
     <details id="m9">
-      <summary><span class="marker" aria-hidden="true"></span><span class="number">M9</span><span class="milestone-title">Desktop release</span><span class="count">0 of 15 complete</span></summary>
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M9</span><span class="milestone-title">Desktop release</span><span class="count">0 of 19 complete</span></summary>
       <div class="tasks">
         <a class="notes" href="development-plan.html#m9">Read milestone in the plan</a>
+        <h3>Visual polish</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m9-visual-consistency"> <span>Walk all primary surfaces and fix inconsistencies in Kittex's paper, ink, blossom and type system.</span></label></li>
+          <li><label><input type="checkbox" id="m9-visual-details"> <span>Refine layouts, controls and interaction states with real content in place.</span></label></li>
+          <li><label><input type="checkbox" id="m9-visual-accents"> <span>Try small accents such as a blossom sprig in a quiet corner or a kitten detail on a menu edge. Keep text readable, focus targets clear and dense work surfaces uncluttered.</span></label></li>
+          <li><label><input type="checkbox" id="m9-visual-review"> <span>Review the release at narrow and normal widths and across display scaling. Correct issues and recheck the affected surfaces.</span></label></li>
+        </ul>
         <h3>Performance and accessibility</h3>
         <ul>
           <li><label><input type="checkbox" id="m9-launch"> <span>Meet p95 launch targets on the reference machine across 20 cold starts (2 seconds) and 30 warm starts (1 second).</span></label></li>

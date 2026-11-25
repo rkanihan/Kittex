@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -25,11 +26,12 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _draftTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private readonly List<DiagnosticEvent> _diagnostics = [];
+    private readonly List<ChatAttachment> _draftAttachments = [];
     private readonly IChatProvider _demo = new ScriptedChatProvider();
-    private readonly IChatProvider _openAi;
     private readonly string _profileDirectory;
     private ChatStore? _store;
     private ChatThread? _thread;
+    private IReadOnlyList<ChatTurn> _completedHistory = [];
     private ReplyStream? _stream;
     private Task _action = Task.CompletedTask;
     private Task<bool> _draftSave = Task.FromResult(true);
@@ -41,8 +43,6 @@ public partial class MainWindow : Window
     private bool _loadingDraft;
     private bool _draftDirty;
     private bool _hasUserTurn;
-    private bool _hasOpenAiKey;
-    private string _openAiModel = "";
     private int _searchGeneration;
 
     public MainWindow() : this(new HttpClientHandler { AllowAutoRedirect = false }) { }
@@ -53,8 +53,6 @@ public partial class MainWindow : Window
         _profileDirectory = Environment.GetEnvironmentVariable("KITTEX_PROFILE_DIR") is { Length: > 0 } directory
             ? Path.GetFullPath(directory)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kittex");
-        _openAi = new OpenAiChatProvider(_http, WindowsCredentialStore.ReadOpenAiKey);
-
         InitializeComponent();
         _draftTimer.Tick += (_, _) => QueueDraftSave();
         _searchTimer.Tick += (_, _) =>
@@ -96,38 +94,13 @@ public partial class MainWindow : Window
             return new ChatStore(Path.Combine(_profileDirectory, "conversations.db"));
         });
 
-        try
-        {
-            _openAiModel = await InStorageAsync(ReadOpenAiModel);
-        }
-        catch (Exception)
-        {
-            ShowNotice("OpenAI settings could not be loaded. You can still use local conversations.", "settings", "read_failed");
-        }
+        await LoadConnectionsAsync();
 
         var thread = await InStorageAsync(() => _store.ListThreads().FirstOrDefault() ?? _store.CreateThread());
         await LoadThreadAsync(thread);
         await RefreshThreadListAsync();
         _ready = true;
         FocusComposer();
-    }
-
-    private string ModelPath => Path.Combine(_profileDirectory, "openai-model.txt");
-
-    private string ReadOpenAiModel() => File.Exists(ModelPath) ? File.ReadAllText(ModelPath).Trim() : "";
-
-    private void SaveOpenAiModel(string model)
-    {
-        var temporaryPath = ModelPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporaryPath, model);
-            File.Move(temporaryPath, ModelPath, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temporaryPath);
-        }
     }
 
     private void StartAction(Func<Task> action)
@@ -242,8 +215,11 @@ public partial class MainWindow : Window
 
     private async Task LoadThreadAsync(ChatThread thread)
     {
-        var turns = await InStorageAsync(() => _store!.GetTurns(thread.Id));
+        var (turns, draftAttachments) = await InStorageAsync(() =>
+            (_store!.GetTurns(thread.Id), _store.GetDraftAttachments(thread.Id)));
         _thread = thread;
+        _draftAttachments.Clear();
+        _draftAttachments.AddRange(draftAttachments);
         _loadingDraft = true;
         try
         {
@@ -258,6 +234,7 @@ public partial class MainWindow : Window
 
         ThreadHeading.Text = thread.Title;
         RenderTurns(turns, scrollToEnd: true);
+        RenderDraftAttachments();
         if (turns.LastOrDefault() is { Status: "failed", Role: "assistant", Text.Length: 0 })
             ShowNotice("The last reply failed. Select Regenerate reply to try again.");
     }
@@ -333,6 +310,192 @@ public partial class MainWindow : Window
         FocusComposer();
     });
 
+    private void AttachFiles(object? sender, RoutedEventArgs e) => StartAction(async () =>
+    {
+        if (_thread is not { } thread || _stream is not null)
+            return;
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Attach files or images",
+            AllowMultiple = true,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Supported images, PDFs & text")
+                {
+                    Patterns =
+                    [
+                        "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp",
+                        "*.pdf", "*.txt", "*.md", "*.csv", "*.json", "*.xml", "*.yaml", "*.yml",
+                        "*.log", "*.cs", "*.py", "*.js", "*.ts", "*.html", "*.css", "*.sql", "*.ps1"
+                    ]
+                },
+                FilePickerFileTypes.All
+            ]
+        });
+        if (files.Count == 0 || _closing)
+            return;
+
+        var errors = new List<string>();
+        var added = 0;
+        foreach (var file in files)
+        {
+            if (_draftAttachments.Count >= ChatAttachmentValidator.MaxAttachmentsPerTurn)
+            {
+                errors.Add($"Attach at most {ChatAttachmentValidator.MaxAttachmentsPerTurn} files per message.");
+                break;
+            }
+
+            var validation = await ReadAndValidatePickerFileAsync(file);
+            if (!validation.IsValid)
+            {
+                errors.Add(validation.Error!);
+                continue;
+            }
+
+            try
+            {
+                var saved = await InStorageAsync(() => _store!.AddDraftAttachment(thread.Id, validation.Attachment!));
+                _draftAttachments.Add(saved);
+                added++;
+            }
+            catch (InvalidOperationException limitError)
+            {
+                errors.Add(limitError.Message);
+                break;
+            }
+            catch (Exception)
+            {
+                errors.Add($"Kittex couldn’t save “{file.Name}” to this profile.");
+                RecordDiagnostic("attachment", "write_failed");
+            }
+        }
+
+        RenderDraftAttachments();
+        RefreshControls();
+        if (errors.Count > 0)
+        {
+            ShowNotice(string.Join("\n", errors), "attachment", "unsupported_input");
+        }
+        else if (added > 0)
+        {
+            ClearNotice();
+            RecordDiagnostic("attachment", "added");
+        }
+
+        FocusComposer();
+    });
+
+    private static async Task<AttachmentValidationResult> ReadAndValidatePickerFileAsync(IStorageFile file)
+    {
+        if (file.TryGetLocalPath() is { Length: > 0 } localPath)
+            return await ChatAttachmentValidator.ValidateFileAsync(localPath).ConfigureAwait(false);
+
+        try
+        {
+            await using var stream = await file.OpenReadAsync().ConfigureAwait(false);
+            const int maxRead = (int)ChatAttachmentValidator.MaxImageBytes + 1;
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            while (true)
+            {
+                var read = await stream.ReadAsync(chunk.AsMemory(0, Math.Min(chunk.Length, maxRead - (int)buffer.Length)))
+                    .ConfigureAwait(false);
+                if (read == 0)
+                    break;
+
+                buffer.Write(chunk, 0, read);
+                if (buffer.Length >= maxRead)
+                    return new(null, $"“{file.Name}” exceeds Kittex’s 20 MiB attachment limit.");
+            }
+
+            return ChatAttachmentValidator.Validate(file.Name, buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+        }
+        catch (Exception)
+        {
+            return new(null, $"Kittex couldn’t read “{file.Name}”.");
+        }
+    }
+
+    private void RemoveDraftAttachment(ChatAttachment attachment) => StartAction(async () =>
+    {
+        if (_thread is not { } thread || _stream is not null)
+            return;
+
+        try
+        {
+            await InStorageAsync(() => _store!.RemoveDraftAttachment(thread.Id, attachment.Id));
+            _draftAttachments.RemoveAll(item => item.Id == attachment.Id);
+            RenderDraftAttachments();
+            ClearNotice();
+            RecordDiagnostic("attachment", "removed");
+        }
+        catch (Exception)
+        {
+            ShowNotice($"Kittex couldn’t remove “{attachment.FileName}”.", "attachment", "remove_failed");
+        }
+
+        FocusComposer();
+    });
+
+    internal void RenderDraftAttachments()
+    {
+        if (DraftAttachmentsPanel is null)
+            return;
+
+        var connection = SelectedConnection;
+        var capabilities = ChatContextInspector.GetCapabilities(connection.Provider, connection.Model);
+        DraftAttachmentsPanel.Children.Clear();
+        foreach (var attachment in _draftAttachments)
+        {
+            var issue = (connection.Provider == "local" || connection.Model.Length > 0)
+                ? ChatContextInspector.CheckAttachmentCompatibility(connection, capabilities, attachment)
+                : null;
+            var remove = new Button
+            {
+                Content = "×",
+                FontSize = 12,
+                Padding = new Thickness(5, 1),
+                MinHeight = 0,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            remove.Classes.Add("quiet");
+            AutomationProperties.SetName(remove, $"Remove {attachment.FileName}");
+            remove.IsEnabled = _ready && !_busy && !_closing && _stream is null;
+            var target = attachment;
+            remove.Click += (_, _) => RemoveDraftAttachment(target);
+
+            var label = new TextBlock
+            {
+                Text = $"{attachment.FileName} · {ChatAttachmentValidator.FormatSize(attachment.ByteLength)}",
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 270
+            };
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 4,
+                Children = { label, remove }
+            };
+            var chip = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Palette(issue is null ? "Rule" : "Ink"),
+                Background = Palette(issue is null ? "Sidebar" : "Blush"),
+                Padding = new Thickness(8, 2, 4, 2),
+                Margin = new Thickness(0, 0, 6, 4),
+                Child = row
+            };
+            ToolTip.SetTip(chip, issue ?? $"{attachment.FileName} ({attachment.MediaType})");
+            DraftAttachmentsPanel.Children.Add(chip);
+        }
+
+        DraftAttachmentsPanel.IsVisible = _draftAttachments.Count > 0;
+    }
+
     private void DraftChanged(object? sender, TextChangedEventArgs e)
     {
         RefreshControls();
@@ -388,21 +551,42 @@ public partial class MainWindow : Window
             return;
 
         var text = Composer.Text ?? "";
-        if (!regenerate && string.IsNullOrWhiteSpace(text))
+        if (!regenerate && string.IsNullOrWhiteSpace(text) && _draftAttachments.Count == 0)
             return;
         if (regenerate && !_hasUserTurn)
             return;
 
-        var useOpenAi = ConnectionPicker.SelectedIndex == 1;
-        if (useOpenAi && (!_hasOpenAiKey || _openAiModel.Length == 0))
+        var connection = SelectedConnection;
+        var evaluation = regenerate
+            ? await InStorageAsync(() => ChatContextInspector.Evaluate(connection, _store!.GetPromptHistory(thread.Id), "", []))
+            : ChatContextInspector.Evaluate(connection, _completedHistory, text, _draftAttachments);
+        if (evaluation.HasBlockingIssues)
         {
-            ShowNotice("Save an API key and enter a model in OpenAI settings before sending.");
+            ShowNotice(string.Join("\n", evaluation.BlockingIssues), "context", "blocked_before_send");
             return;
         }
 
-        var connection = useOpenAi ? new ChatConnection("openai-api", "OpenAI API", _openAiModel) : DemoConnection;
-        var provider = useOpenAi ? _openAi : _demo;
-        await FlushDraftAsync();
+        _draftTimer.Stop();
+        var approved = false;
+        try
+        {
+            approved = await ApproveReplyAsync(thread.Id, connection, regenerate, evaluation);
+        }
+        finally
+        {
+            if (!approved && _draftDirty && !_closing)
+                _draftTimer.Start();
+        }
+        if (!approved || _closing)
+            return;
+
+        var provider = await PrepareProviderAsync(connection);
+        if (provider is null || _closing || !await FlushDraftAsync() || _closing)
+        {
+            if (_draftDirty && !_closing)
+                _draftTimer.Start();
+            return;
+        }
 
         ChatTurn reply;
         try
@@ -421,6 +605,8 @@ public partial class MainWindow : Window
         if (!regenerate)
         {
             _draftDirty = false;
+            _draftAttachments.Clear();
+            RenderDraftAttachments();
             _thread = thread with { Draft = "" };
             _loadingDraft = true;
             try
@@ -442,12 +628,77 @@ public partial class MainWindow : Window
         FocusComposer();
     }
 
+    private async Task<bool> ApproveReplyAsync(
+        string threadId,
+        ChatConnection connection,
+        bool regenerate,
+        ChatContextEvaluation evaluation)
+    {
+        var (latestAttempt, history) = await InStorageAsync(() =>
+        {
+            var turns = _store!.GetTurns(threadId);
+            return (turns.LastOrDefault(), regenerate
+                ? _store.GetPromptHistory(threadId)
+                : turns.Where(turn => turn.Status == "complete").ToArray());
+        });
+        bool UsesDifferentAccount(ChatTurn? turn) => turn is not null &&
+            (turn.ConnectionId != connection.Id || turn.Provider != connection.Provider ||
+             turn.CredentialRevision != connection.CredentialRevision);
+        var changingAccount = connection.Provider != "local" &&
+            (UsesDifferentAccount(latestAttempt) || UsesDifferentAccount(history.LastOrDefault()));
+        if (!changingAccount && !evaluation.HasOmittedHistory)
+            return true;
+
+        var dialog = new ChatDialog(changingAccount ? "Share conversation history?" : "Continue with omitted attachments?");
+        if (changingAccount)
+        {
+            var count = history.Count;
+            dialog.AddText(
+                $"Kittex will send {count} saved {(count == 1 ? "message" : "messages")}{(regenerate ? "" : " and your new message")} to {ProviderName(connection.Provider)}.");
+
+            var outboundAttachments = ChatContextInspector.PrepareHistory(connection, history)
+                .SelectMany(turn => turn.Attachments)
+                .Concat(regenerate ? [] : _draftAttachments)
+                .Select(item => item.FileName)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (outboundAttachments.Length > 0)
+                dialog.AddText($"Attachments leaving this device: {string.Join(", ", outboundAttachments)}");
+        }
+
+        if (evaluation.HasOmittedHistory)
+        {
+            var omittedNames = string.Join(", ",
+                evaluation.OmittedHistoryAttachments.Select(item => item.Attachment.FileName).Distinct(StringComparer.Ordinal));
+            var targetLabel = connection.Provider == "local" ? "Local demo" : connection.Model;
+            dialog.AddText(
+                $"“{targetLabel}” cannot accept {evaluation.OmittedHistoryAttachments.Count} earlier {(evaluation.OmittedHistoryAttachments.Count == 1 ? "attachment" : "attachments")} ({omittedNames}). Kittex will omit the binary data and include a text note instead.");
+        }
+
+        if (changingAccount)
+        {
+            var workspace = connection.WorkspaceId is { } id ? $"\nWorkspace: {id}" : "";
+            dialog.AddText($"Account: {connection.DisplayName}\nModel: {connection.Model}{workspace}\nThe selected API account may incur charges.");
+        }
+
+        dialog.AddCancel();
+        var actionLabel = changingAccount
+            ? (regenerate ? "Share and regenerate" : "Share and send")
+            : (regenerate ? "Continue and regenerate" : "Continue and send");
+        var send = dialog.AddButton(actionLabel, primary: true);
+        send.Click += (_, _) => dialog.Close(true);
+        return await dialog.ShowDialog<bool>(this);
+    }
+
     private async Task RunReplyAsync(ReplyStream stream, string threadId, IChatProvider provider, ChatConnection connection, bool regenerate)
     {
         var text = new StringBuilder();
         var snapshotText = "";
         var displayedLength = 0;
         var savedLength = 0;
+        TokenUsage? usage = null;
+        TokenUsage? displayedUsage = null;
+        TokenUsage? savedUsage = null;
         var checkpoint = Task.FromResult(true);
         var status = "complete";
         var recordedStatus = "";
@@ -465,22 +716,24 @@ public partial class MainWindow : Window
 
         void Render()
         {
-            if (displayedLength == text.Length)
+            if (displayedLength == text.Length && displayedUsage == usage)
                 return;
 
             var follow = IsFollowingTranscript();
-            display?.Update(Snapshot(), "streaming");
+            display?.Update(Snapshot(), "streaming", usage);
             displayedLength = text.Length;
+            displayedUsage = usage;
             if (follow)
                 ScrollTranscriptToEnd();
         }
 
-        async Task<bool> TryCheckpointAsync(string output)
+        async Task<bool> TryCheckpointAsync(string output, TokenUsage? reportedUsage)
         {
             try
             {
-                await InStorageAsync(() => _store!.UpdateReply(stream.Id, output, "streaming"));
+                await InStorageAsync(() => _store!.UpdateReply(stream.Id, output, "streaming", reportedUsage));
                 savedLength = output.Length;
+                savedUsage = reportedUsage;
                 return true;
             }
             catch (Exception)
@@ -492,12 +745,13 @@ public partial class MainWindow : Window
 
         void Checkpoint()
         {
-            if (savedLength != text.Length && checkpoint.IsCompletedSuccessfully && checkpoint.Result)
-                checkpoint = TryCheckpointAsync(Snapshot());
+            if ((savedLength != text.Length || savedUsage != usage) && checkpoint.IsCompletedSuccessfully && checkpoint.Result)
+                checkpoint = TryCheckpointAsync(Snapshot(), usage);
         }
 
         renderTimer.Tick += (_, _) => Render();
         checkpointTimer.Tick += (_, _) => Checkpoint();
+        var first = true;
         try
         {
             var snapshot = await InStorageAsync(() =>
@@ -508,16 +762,19 @@ public partial class MainWindow : Window
             display = RenderTurns(snapshot.Turns, scrollToEnd: true);
             await RefreshThreadListAsync();
 
+            var outboundPrompt = ChatContextInspector.PrepareHistory(connection, snapshot.Prompt);
             renderTimer.Start();
             checkpointTimer.Start();
             stream.Cancel.Token.ThrowIfCancellationRequested();
-            await foreach (var chunk in provider.StreamAsync(connection, snapshot.Prompt, stream.Cancel.Token)
+            await foreach (var chunk in provider.StreamAsync(connection, outboundPrompt, stream.Cancel.Token)
                                .WithCancellation(stream.Cancel.Token))
             {
-                var first = text.Length == 0;
                 text.Append(chunk.Delta);
+                if (chunk.Usage is { } reported)
+                    usage = new TokenUsage(reported.InputTokens ?? usage?.InputTokens, reported.OutputTokens ?? usage?.OutputTokens);
                 if (first)
                 {
+                    first = false;
                     Render();
                     Checkpoint();
                 }
@@ -534,6 +791,12 @@ public partial class MainWindow : Window
         {
             status = error.Category is OpenAiChatError.Transport or OpenAiChatError.Incomplete ? "interrupted" : "failed";
             recordedStatus = error.Category.ToString();
+            userMessage = error.Message;
+        }
+        catch (ProviderServiceException error)
+        {
+            status = error.Kind is ProviderErrorKind.Unavailable or ProviderErrorKind.Incomplete ? "interrupted" : "failed";
+            recordedStatus = error.Kind.ToString();
             userMessage = error.Message;
         }
         catch (HttpRequestException)
@@ -568,7 +831,7 @@ public partial class MainWindow : Window
             var output = Snapshot();
             try
             {
-                await InStorageAsync(() => _store!.UpdateReply(stream.Id, output, status));
+                await InStorageAsync(() => _store!.UpdateReply(stream.Id, output, status, usage));
             }
             catch (Exception)
             {
@@ -577,13 +840,16 @@ public partial class MainWindow : Window
                 userMessage = "Kittex couldn’t finish saving this reply. Copy any text you need before leaving this conversation.";
             }
 
-            display?.Update(output, status);
-            if (display is null || regenerate && status == "complete")
+            display?.Update(output, status, usage);
+            if (display is null || status == "complete")
             {
                 try
                 {
                     var turns = await InStorageAsync(() => _store!.GetTurns(threadId));
-                    RenderTurns(turns, scrollToEnd: IsFollowingTranscript());
+                    if (display is null || regenerate)
+                        RenderTurns(turns, scrollToEnd: IsFollowingTranscript());
+                    else
+                        _completedHistory = turns.Where(turn => turn.Status == "complete").ToArray();
                 }
                 catch (Exception)
                 {
@@ -614,21 +880,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ConnectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_ready)
-            return;
-
-        RefreshControls();
-        StartAction(async () =>
-        {
-            await StopStreamAsync();
-            ClearNotice();
-            if (ConnectionPicker.SelectedIndex == 1)
-                await ProbeKeyAsync();
-        });
-    }
-
     private void NetworkChanged(object? sender, NetworkAvailabilityEventArgs e) =>
         Dispatcher.UIThread.Post(() =>
         {
@@ -643,27 +894,50 @@ public partial class MainWindow : Window
 
         var available = _ready && !_closing && !_busy;
         var threadAvailable = available && _thread is not null;
-        var api = ConnectionPicker.SelectedIndex == 1;
+        var connection = SelectedConnection;
+        var paid = connection.Provider != "local";
         var streaming = _stream is not null;
-        ConnectionState.Text = !api ? "Offline · runs on this device"
-            : !_hasOpenAiKey || _openAiModel.Length == 0 ? "Set up an API key and model"
-            : !NetworkInterface.GetIsNetworkAvailable() ? $"Offline · {_openAiModel}"
-            : $"{_openAiModel} · API billing applies";
+        var configured = !paid || HasKey(connection.Id) && connection.Model.Length > 0;
+        var workspace = connection.WorkspaceId is { } id ? $" · workspace {id}" : "";
+        var evaluation = ChatContextInspector.Evaluate(connection, _completedHistory, Composer.Text ?? "", _draftAttachments);
+        var regenerateEvaluation = _hasUserTurn
+            ? ChatContextInspector.Evaluate(connection, _completedHistory, "", [])
+            : evaluation;
 
+        ConnectionState.Text = !paid ? "Scripted · runs on this device"
+            : !configured ? $"{ProviderName(connection.Provider)} · set up your API key and model"
+            : !NetworkInterface.GetIsNetworkAvailable() ? $"{connection.Model}{workspace} · offline · API billing applies"
+            : $"{connection.Model}{workspace} · API billing applies";
+        ToolTip.SetTip(ConnectionState, ConnectionState.Text);
+
+        if (ContextPreviewPanel is not null && ContextPreview is not null)
+        {
+            var previewText = !streaming && (_thread is not null) ? evaluation.BuildPreviewMessage() : "";
+            ContextPreview.Text = previewText;
+            ContextPreviewPanel.IsVisible = previewText.Length > 0;
+        }
+
+        if (_draftAttachments.Count > 0)
+            RenderDraftAttachments();
+
+        var hasMessageInput = !string.IsNullOrWhiteSpace(Composer.Text) || _draftAttachments.Count > 0;
         Composer.IsEnabled = threadAvailable;
+        if (AttachButton is not null)
+            AttachButton.IsEnabled = threadAvailable && !streaming && _draftAttachments.Count < ChatAttachmentValidator.MaxAttachmentsPerTurn;
         ThreadList.IsEnabled = available;
         NewThreadButton.IsEnabled = available;
-        ConnectionPicker.IsEnabled = available;
-        ConnectionButton.IsEnabled = available;
+        ConnectionPicker.IsEnabled = available && !streaming;
+        ModelPicker.IsEnabled = available && !streaming;
+        ConnectionButton.IsEnabled = available && !streaming;
         SearchInput.IsEnabled = available;
         RenameButton.IsVisible = _thread is not null;
         RenameButton.IsEnabled = threadAvailable;
         DeleteButton.IsVisible = _thread is not null;
         DeleteButton.IsEnabled = threadAvailable;
         RegenerateButton.IsVisible = _hasUserTurn;
-        RegenerateButton.IsEnabled = threadAvailable && !streaming;
+        RegenerateButton.IsEnabled = threadAvailable && !streaming && configured && !regenerateEvaluation.HasBlockingIssues;
         SendButton.IsVisible = !streaming;
-        SendButton.IsEnabled = threadAvailable && !streaming && !string.IsNullOrWhiteSpace(Composer.Text);
+        SendButton.IsEnabled = threadAvailable && !streaming && configured && hasMessageInput && !evaluation.HasBlockingIssues;
         StopButton.IsVisible = streaming;
         StopButton.IsEnabled = streaming && !_closing;
     }
@@ -701,6 +975,7 @@ public partial class MainWindow : Window
                 current = card;
         }
 
+        _completedHistory = turns.Where(turn => turn.Status == "complete").ToArray();
         _hasUserTurn = turns.Any(turn => turn.Role == "user");
         Transcript.IsVisible = turns.Count > 0;
         Welcome.IsVisible = turns.Count == 0;

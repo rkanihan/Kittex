@@ -11,16 +11,31 @@ public sealed class ScriptedChatProvider : IChatProvider
         IReadOnlyList<ChatTurn> history,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var latestUserTurn = history.LastOrDefault(turn => turn.Role == "user");
+        var capabilities = ChatContextInspector.GetCapabilities("local", connection.Model);
+        if (latestUserTurn is not null)
+        {
+            foreach (var attachment in latestUserTurn.Attachments)
+            {
+                if (ChatContextInspector.CheckAttachmentCompatibility(connection with { Provider = "local" }, capabilities, attachment) is { } issue)
+                    throw new ProviderServiceException(ProviderErrorKind.UnsupportedContent, issue);
+            }
+        }
+
         var simulateDisconnect = string.Equals(
-            history.LastOrDefault(turn => turn.Role == "user")?.Text.Trim(),
+            latestUserTurn?.Text.Trim(),
             DisconnectPrompt,
             StringComparison.OrdinalIgnoreCase);
+
+        string attachmentPrefix = latestUserTurn is { Attachments.Count: > 0 }
+            ? $"Received {latestUserTurn.Attachments.Count} local text {(latestUserTurn.Attachments.Count == 1 ? "attachment" : "attachments")} ({string.Join(", ", latestUserTurn.Attachments.Select(item => item.FileName))}). "
+            : "";
 
         string[] deltas = simulateDisconnect
             ? ["This is an offline demo. ", "I'm simulating a dropped connection, ", "so this is the last saved text."]
             :
             [
-                "This is a scripted reply from Kittex’s offline demo. ",
+                attachmentPrefix + "This is a scripted reply from Kittex’s offline demo. ",
                 "Your message stays on this device. ",
                 "You can stop the reply as it appears, ",
                 "then close and reopen Kittex to see the saved conversation.\n\n",

@@ -3,8 +3,11 @@ using Microsoft.Data.Sqlite;
 
 var connection = new ChatConnection("test-offline", "Offline test", "scripted");
 CheckHistory(connection);
+AccountStorageChecks.Run();
 await CheckScriptedProviderAsync(connection);
 await OpenAiChecks.RunAsync();
+await ProviderNetworkFixtures.RunAsync();
+await MultiProviderChecks.RunAsync();
 Console.WriteLine("Kittex chat core checks passed.");
 
 static void CheckHistory(ChatConnection connection)

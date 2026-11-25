@@ -30,7 +30,7 @@
         </Grid>
         <StackPanel Grid.Row="5" Spacing="3" Margin="0,10,0,0">
           <Separator Background="{DynamicResource Rule}" Margin="0,0,0,3" />
-          <Button x:Name="ConnectionButton" Classes="quiet" Content="OpenAI settings…" Click="OpenSettings" />
+          <Button x:Name="ConnectionButton" Classes="quiet" Content="Connections…" Click="OpenSettings" />
           <Button Classes="quiet" Content="Development plan ↗" Click="OpenPlan" />
           <Button x:Name="DiagnosticButton" Classes="quiet" Content="Export diagnostics…" Click="ExportDiagnostics" />
         </StackPanel>
@@ -39,24 +39,24 @@
 
     <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
       <Border Padding="25,16" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
-        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="11">
+        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="11">
           <TextBlock x:Name="ThreadHeading" Text="Conversations" FontSize="27" FontFamily="{DynamicResource Wordmark}"
                      VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
             <Button x:Name="RenameButton" Classes="quiet" Content="Rename" Click="RenameThread" IsVisible="False" />
             <Button x:Name="DeleteButton" Classes="quiet" Content="Delete" Click="DeleteThread" IsVisible="False" />
           </StackPanel>
-          <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" Margin="0,7,0,0" ColumnSpacing="10">
-            <ComboBox x:Name="ConnectionPicker" AutomationProperties.Name="Chat connection" SelectedIndex="0"
-                      Width="127" SelectionChanged="ConnectionChanged">
-              <ComboBoxItem Content="Local demo" />
-              <ComboBoxItem Content="OpenAI API" />
-            </ComboBox>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource StatusDot}" VerticalAlignment="Center" />
-              <TextBlock x:Name="ConnectionState" FontSize="12" Foreground="{DynamicResource SecondaryInk}"
-                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            </StackPanel>
+          <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,*" Margin="0,7,0,0" ColumnSpacing="8" MaxWidth="570"
+                HorizontalAlignment="Left">
+            <ComboBox x:Name="ConnectionPicker" AutomationProperties.Name="Chat billing account"
+                      MaxWidth="282" MinWidth="126" SelectionChanged="ConnectionChanged" />
+            <ComboBox x:Name="ModelPicker" Grid.Column="1" AutomationProperties.Name="Chat model"
+                      MaxWidth="282" MinWidth="120" IsVisible="False" SelectionChanged="ModelChanged" />
+          </Grid>
+          <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" Margin="0,6,0,0" ColumnSpacing="7">
+            <Ellipse Width="7" Height="7" Fill="{DynamicResource StatusDot}" VerticalAlignment="Center" />
+            <TextBlock x:Name="ConnectionState" Grid.Column="1" FontSize="12" Foreground="{DynamicResource SecondaryInk}"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </Grid>
         </Grid>
       </Border>
@@ -73,7 +73,7 @@
             </Viewbox>
             <TextBlock Text="Start a conversation" TextWrapping="Wrap" TextAlignment="Center"
                        FontFamily="{DynamicResource Wordmark}" FontSize="40" />
-            <TextBlock Text="Try the local demo offline, or connect your OpenAI API key."
+            <TextBlock Text="Try the local demo offline, or add an OpenAI or Anthropic API account."
                        TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" />
           </StackPanel>
         </ScrollViewer>
@@ -81,18 +81,27 @@
 
       <Border Grid.Row="2" Padding="25,0,25,15">
         <StackPanel MaxWidth="746" Spacing="7">
+          <Border x:Name="ContextPreviewPanel" IsVisible="False" Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}"
+                  BorderThickness="1" CornerRadius="7" Padding="11,7">
+            <SelectableTextBlock x:Name="ContextPreview" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </Border>
           <Border x:Name="NoticePanel" IsVisible="False" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}"
                   BorderThickness="1" CornerRadius="7" Padding="11,7">
             <SelectableTextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </Border>
           <Border BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="11" Background="{DynamicResource Card}">
-            <Grid RowDefinitions="*,Auto">
-              <TextBox x:Name="Composer" Margin="7,6,7,1" MinHeight="61" MaxHeight="155" AcceptsReturn="True"
+            <Grid RowDefinitions="Auto,*,Auto">
+              <WrapPanel x:Name="DraftAttachmentsPanel" IsVisible="False" Margin="11,9,11,0" />
+              <TextBox x:Name="Composer" Grid.Row="1" Margin="7,6,7,1" MinHeight="61" MaxHeight="155" AcceptsReturn="True"
                        TextWrapping="Wrap" PlaceholderText="Write a message…" BorderThickness="0" Background="Transparent"
                        AutomationProperties.Name="Message" TextChanged="DraftChanged" />
-              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="11,2,8,8" ColumnSpacing="9">
-                <Button x:Name="RegenerateButton" Classes="quiet" Content="Regenerate reply" Click="Regenerate"
-                        IsVisible="False" />
+              <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="11,2,8,8" ColumnSpacing="9">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button x:Name="AttachButton" Classes="quiet" Content="Attach…" Click="AttachFiles"
+                          AutomationProperties.Name="Attach file or image" />
+                  <Button x:Name="RegenerateButton" Classes="quiet" Content="Regenerate reply" Click="Regenerate"
+                          IsVisible="False" />
+                </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7">
                   <Button x:Name="StopButton" Classes="primary" Content="Stop" Click="Stop"
                           IsVisible="False" ToolTip.Tip="Esc" />

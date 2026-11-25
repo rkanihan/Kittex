@@ -60,14 +60,15 @@ internal static class OpenAiChecks
                 "data: \"delta\":\"café \"}\r\n\r\n" +
                 "data: {\"type\":\"response.output_text.done\",\"text\":\"ignored\"}\n\n" +
                 "data: {\"type\":\"response.output_text.delta\",\"delta\":\"🌱\"}\n\n" +
-                Completed;
+                "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":17,\"output_tokens\":2}}}\n\n";
             return StreamResponse(new FixtureStream(events));
         }));
 
         var provider = new OpenAiChatProvider(http, () => key);
-        Require((await ReadAllAsync(provider)).SequenceEqual(["café ", "🌱"]), "OpenAI deltas should stream once and in order.");
+        Require((await ReadAllAsync(provider)).SequenceEqual([new("café "), new("🌱"), new("", new(17, 2))]),
+            "OpenAI should stream each delta once in order and report terminal token usage.");
         key = "fixture-key-rotated";
-        Require((await ReadAllAsync(provider)).Count == 2, "OpenAI stream should work after changing the fixture key.");
+        Require((await ReadAllAsync(provider)).Count == 3, "OpenAI stream should work after changing the fixture key.");
         Require(http.DefaultRequestHeaders.Authorization is null, "OpenAI authentication must be scoped to the request.");
     }
 
@@ -81,6 +82,19 @@ internal static class OpenAiChecks
         await RequireFailureAsync(new OpenAiChatProvider(http, () => Key + "\r\n"), OpenAiChatError.Configuration);
         await RequireFailureAsync(new OpenAiChatProvider(http, () => throw new InvalidOperationException(Key)),
             OpenAiChatError.Configuration);
+        foreach (var (status, code, expected) in new[]
+        {
+            (HttpStatusCode.TooManyRequests, "rate_limit_exceeded", OpenAiChatError.RateLimit),
+            (HttpStatusCode.TooManyRequests, "credit_balance_exhausted", OpenAiChatError.QuotaExhausted),
+            (HttpStatusCode.PaymentRequired, "billing_error", OpenAiChatError.QuotaExhausted)
+        })
+        {
+            using var rejected = new HttpClient(new FixtureHandler((_, _) => Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent($"{{\"error\":{{\"code\":\"{code}\",\"message\":\"{Key} {Prompt}\"}}}}")
+            })));
+            await RequireFailureAsync(new OpenAiChatProvider(rejected, () => Key), expected);
+        }
     }
 
     private static async Task CheckStreamErrorsAsync()
@@ -121,12 +135,12 @@ internal static class OpenAiChecks
         }
     }
 
-    private static async Task<List<string>> ReadAllAsync(OpenAiChatProvider provider)
+    private static async Task<List<StreamEvent>> ReadAllAsync(OpenAiChatProvider provider)
     {
-        var text = new List<string>();
+        var events = new List<StreamEvent>();
         await foreach (var item in provider.StreamAsync(Connection, History, CancellationToken.None))
-            text.Add(item.Delta);
-        return text;
+            events.Add(item);
+        return events;
     }
 
     private static async Task RequireFailureAsync(OpenAiChatProvider provider, OpenAiChatError expected, string? expectedPartial = null)
@@ -149,24 +163,24 @@ internal static class OpenAiChecks
         throw new Exception($"Expected OpenAI error {expected}.");
     }
 
-    private static HttpResponseMessage StreamResponse(Stream stream) => new(HttpStatusCode.OK)
+    internal static HttpResponseMessage StreamResponse(Stream stream) => new(HttpStatusCode.OK)
     {
         Content = new StreamContent(stream) { Headers = { ContentType = new MediaTypeHeaderValue("text/event-stream") } }
     };
 
-    private static void Require(bool condition, string message)
+    internal static void Require(bool condition, string message)
     {
         if (!condition)
             throw new Exception(message);
     }
 
-    private sealed class FixtureHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    internal sealed class FixtureHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             send(request, cancellationToken);
     }
 
-    private sealed class FixtureStream(string events, bool blockAtEnd = false) : MemoryStream(Encoding.UTF8.GetBytes(events))
+    internal sealed class FixtureStream(string events, bool blockAtEnd = false) : MemoryStream(Encoding.UTF8.GetBytes(events))
     {
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {

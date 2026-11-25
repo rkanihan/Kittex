@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
 using System.Text;
+using Kittex.Core;
 
 namespace Kittex.Desktop;
 
@@ -11,24 +12,34 @@ internal static class WindowsCredentialStore
     private const uint PersistOnThisMachine = 2;
     private const int ErrorNotFound = 1168;
     private const int MaxBlobSize = 5 * 512;
-    private static readonly string OpenAiTarget = GetOpenAiTarget();
+    private static readonly string TargetPrefix = GetTargetPrefix();
 
-    public static bool HasOpenAiKey() => Read(OpenAiTarget, loadSecret: false).Exists;
+    public static bool HasKey(string connectionId) => Read(GetTarget(connectionId), loadSecret: false).Exists;
 
-    public static string? ReadOpenAiKey() => Read(OpenAiTarget, loadSecret: true).Key;
+    public static string? ReadKey(string connectionId) => Read(GetTarget(connectionId), loadSecret: true).Key;
 
-    public static void SaveOpenAiKey(string key) => Save(OpenAiTarget, key);
+    public static void SaveKey(string connectionId, string key) => Save(GetTarget(connectionId), key);
 
-    public static void RemoveOpenAiKey() => Remove(OpenAiTarget);
+    public static void RemoveKey(string connectionId) => Remove(GetTarget(connectionId));
 
-    private static string GetOpenAiTarget()
+    private static string GetTarget(string connectionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
+        if (connectionId == ChatStore.LegacyOpenAiConnectionId)
+            return $"{TargetPrefix}/OpenAI/ApiKey";
+
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(connectionId)));
+        return $"{TargetPrefix}/Connections/{hash}/ApiKey";
+    }
+
+    private static string GetTargetPrefix()
     {
         if (Environment.GetEnvironmentVariable("KITTEX_PROFILE_DIR") is not { Length: > 0 } directory)
-            return "Kittex/OpenAI/ApiKey";
+            return "Kittex";
 
         string profile = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)).ToUpperInvariant();
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profile)));
-        return $"Kittex/Profile/{hash}/OpenAI/ApiKey";
+        return $"Kittex/Profile/{hash}";
     }
 
     private static (bool Exists, string? Key) Read(string target, bool loadSecret)
@@ -39,7 +50,7 @@ internal static class WindowsCredentialStore
             if (error == ErrorNotFound)
                 return (false, null);
 
-            throw new InvalidOperationException($"Windows Credential Manager could not read the OpenAI key (error {error}).");
+            throw new InvalidOperationException($"Windows Credential Manager could not read the API key (error {error}).");
         }
 
         try
@@ -48,7 +59,7 @@ internal static class WindowsCredentialStore
             if (credential.Blob == 0 || credential.BlobSize == 0 ||
                 credential.BlobSize > MaxBlobSize || credential.BlobSize % sizeof(char) != 0)
             {
-                throw new InvalidOperationException("The OpenAI key saved in Windows Credential Manager has an invalid format.");
+                throw new InvalidOperationException("The API key saved in Windows Credential Manager has an invalid format.");
             }
 
             string? key = loadSecret ? Marshal.PtrToStringUni(credential.Blob, (int)credential.BlobSize / sizeof(char)) : null;
@@ -65,7 +76,7 @@ internal static class WindowsCredentialStore
         if (string.IsNullOrEmpty(key) || key.Length > MaxBlobSize / sizeof(char) ||
             key.Any(character => character is < '!' or > '~'))
         {
-            throw new ArgumentException("Enter an OpenAI API key without spaces or line breaks.", nameof(key));
+            throw new ArgumentException("Enter an API key without spaces or line breaks.", nameof(key));
         }
 
         nint targetPointer = Marshal.StringToCoTaskMemUni(target);
@@ -86,7 +97,7 @@ internal static class WindowsCredentialStore
                 if (!CredWrite(ref credential, 0))
                 {
                     int error = Marshal.GetLastPInvokeError();
-                    throw new InvalidOperationException($"Windows Credential Manager could not save the OpenAI key (error {error}).");
+                    throw new InvalidOperationException($"Windows Credential Manager could not save the API key (error {error}).");
                 }
             }
             finally
@@ -106,7 +117,7 @@ internal static class WindowsCredentialStore
         {
             int error = Marshal.GetLastPInvokeError();
             if (error != ErrorNotFound)
-                throw new InvalidOperationException($"Windows Credential Manager could not remove the OpenAI key (error {error}).");
+                throw new InvalidOperationException($"Windows Credential Manager could not remove the API key (error {error}).");
         }
     }
 

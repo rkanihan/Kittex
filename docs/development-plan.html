@@ -62,7 +62,7 @@
 
   <section id="foundation">
     <h2>Foundation and scope</h2>
-    <p>The current .NET 10 and Avalonia desktop build includes a local demo conversation, saved history and drafts, and an OpenAI API connection. The demo works offline without an account. The OpenAI adapter and Windows credential storage are implemented; live acceptance remains to be verified. Workspace actions are scheduled below.</p>
+    <p>The current .NET 10 and Avalonia desktop build includes an offline local demo, saved history and drafts, capability-aware image, PDF and UTF-8 text attachments, and named OpenAI and Anthropic API profiles with Windows credential storage. Users can validate a profile and discover models or enter a model ID manually; Anthropic profiles can include an optional workspace ID for keys spanning workspaces. The composer identifies the selected billing account and model, previews any attachments or estimated context length a switched model cannot accept, explains unsupported inputs before sending, and requires review for account changes or omitted history attachments. Replies retain their account, model and attachment attribution and provider-reported usage when available. API billing applies. Offline core, attachment, model-switch, oversized-context, fragmented-stream and multi-provider fixture checks passed. A live OpenAI model catalog request succeeded, while live OpenAI and Anthropic response streams and live multi-provider acceptance remain open. Workspace actions are scheduled below.</p>
     <p>Windows 11 x64 is the first validation target. Avalonia gives macOS and Linux a shared view layer while leaving credential storage, window automation, signing and packaging to each operating system. Native drawing keeps a browser engine off the initial launch path. The runtime choice and performance budgets should be revisited after measuring the first chat release. <a href="https://docs.avaloniaui.net/docs/supported-platforms">Avalonia platform support</a> · <a href="https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core">.NET support policy</a></p>
     <p>Start with one local profile and direct user-to-provider connections. A Kittex cloud account, hosted model proxy and cross-device sync are independent product decisions. A user with an API key, a person with only a qualifying subscription, and a person working offline must each see a useful and accurate starting state.</p>
   </section>
@@ -156,6 +156,13 @@
 
     <h3 id="m9">M9 · Desktop release</h3>
     <p class="sequence">3–6 engineer-weeks for Windows · Depends on the release candidate from M3–M8</p>
+    <h4>Visual polish</h4>
+    <ul>
+      <li>Walk all primary surfaces and fix inconsistencies in Kittex's paper, ink, blossom and type system.</li>
+      <li>Refine layouts, controls and interaction states with real content in place.</li>
+      <li>Try small accents such as a blossom sprig in a quiet corner or a kitten detail on a menu edge. Keep text readable, focus targets clear and dense work surfaces uncluttered.</li>
+      <li>Review the release at narrow and normal widths and across display scaling. Correct issues and recheck the affected surfaces.</li>
+    </ul>
     <p>Profile long-running sessions, finish accessibility review and migration recovery, package and sign a Windows installer, and exercise update and rollback. Publish the tested provider and file-format matrix. Budget macOS signing/notarization and Linux packaging separately after native input and keychain trials on those systems.</p>
     <p><strong>Done when</strong> a fresh Windows profile can install, connect, chat, edit an artifact, update and recover its project using a backup. A distribution target is marked supported only after its own installation, assistive-technology, vault and native-action checks pass.</p>
   </section>
