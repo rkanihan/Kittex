@@ -2,9 +2,293 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Kittex.Core;
 
 namespace Kittex.Desktop;
+
+internal interface ICredentialStore
+{
+    bool HasKey(string connectionId);
+    string? ReadKey(string connectionId);
+    void SaveKey(string connectionId, string key);
+    void RemoveKey(string connectionId);
+}
+
+internal sealed class WindowsCredentialManagerStore : ICredentialStore
+{
+    public static readonly WindowsCredentialManagerStore Instance = new();
+
+    public bool HasKey(string connectionId) => WindowsCredentialStore.HasKey(connectionId);
+
+    public string? ReadKey(string connectionId) => WindowsCredentialStore.ReadKey(connectionId);
+
+    public void SaveKey(string connectionId, string key) => WindowsCredentialStore.SaveKey(connectionId, key);
+
+    public void RemoveKey(string connectionId) => WindowsCredentialStore.RemoveKey(connectionId);
+}
+
+internal sealed class DpapiIsolatedCredentialStore : ICredentialStore
+{
+    private const uint CryptProtectUiForbidden = 0x1;
+    private const int MaxKeyLength = 5 * 512 / sizeof(char);
+    private readonly object _gate = new();
+    private readonly string _vaultPath;
+
+    public DpapiIsolatedCredentialStore(string profileDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileDirectory);
+        string fullDir = Path.GetFullPath(profileDirectory);
+        Directory.CreateDirectory(fullDir);
+        _vaultPath = Path.Combine(fullDir, "test-vault.bin");
+    }
+
+    public string VaultPath => _vaultPath;
+
+    public bool HasKey(string connectionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
+        lock (_gate)
+        {
+            var entries = LoadEntriesLocked();
+            return entries.TryGetValue(connectionId, out var value) && !string.IsNullOrEmpty(value);
+        }
+    }
+
+    public string? ReadKey(string connectionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
+        lock (_gate)
+        {
+            var entries = LoadEntriesLocked();
+            return entries.TryGetValue(connectionId, out var value) && !string.IsNullOrEmpty(value) ? value : null;
+        }
+    }
+
+    public void SaveKey(string connectionId, string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
+        if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength ||
+            key.Any(character => character is < '!' or > '~'))
+        {
+            throw new ArgumentException("Enter an API key without spaces or line breaks.", nameof(key));
+        }
+
+        lock (_gate)
+        {
+            var entries = LoadEntriesLocked();
+            entries[connectionId] = key;
+            SaveEntriesLocked(entries);
+        }
+    }
+
+    public void RemoveKey(string connectionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
+        lock (_gate)
+        {
+            if (!File.Exists(_vaultPath))
+                return;
+
+            var entries = LoadEntriesLocked();
+            if (entries.Remove(connectionId))
+                SaveEntriesLocked(entries);
+        }
+    }
+
+    private Dictionary<string, string> LoadEntriesLocked()
+    {
+        if (!File.Exists(_vaultPath))
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        byte[] encrypted = File.ReadAllBytes(_vaultPath);
+        if (encrypted.Length == 0)
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        byte[] decrypted = Unprotect(encrypted);
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(decrypted);
+            return parsed is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(parsed, StringComparer.Ordinal);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(decrypted);
+        }
+    }
+
+    private void SaveEntriesLocked(Dictionary<string, string> entries)
+    {
+        byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(entries);
+        byte[] encrypted;
+        try
+        {
+            encrypted = Protect(plaintext);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+
+        string directory = Path.GetDirectoryName(_vaultPath)!;
+        Directory.CreateDirectory(directory);
+        string staging = Path.Combine(directory, $"test-vault.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllBytes(staging, encrypted);
+            File.Move(staging, _vaultPath, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(staging))
+                    File.Delete(staging);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private static byte[] Protect(byte[] plaintext)
+    {
+        int length = Math.Max(1, plaintext.Length);
+        nint inPtr = Marshal.AllocHGlobal(length);
+        try
+        {
+            if (plaintext.Length > 0)
+                Marshal.Copy(plaintext, 0, inPtr, plaintext.Length);
+            else
+                Marshal.WriteByte(inPtr, 0);
+
+            var inBlob = new DataBlob
+            {
+                cbData = (uint)plaintext.Length,
+                pbData = inPtr
+            };
+
+            if (!CryptProtectData(
+                    ref inBlob,
+                    "KittexIsolatedCredentialVault",
+                    nint.Zero,
+                    nint.Zero,
+                    nint.Zero,
+                    CryptProtectUiForbidden,
+                    out var outBlob))
+            {
+                int error = Marshal.GetLastPInvokeError();
+                throw new InvalidOperationException($"Windows DPAPI could not encrypt the isolated vault (error {error}).");
+            }
+
+            try
+            {
+                byte[] cipher = new byte[outBlob.cbData];
+                if (outBlob.cbData > 0 && outBlob.pbData != nint.Zero)
+                    Marshal.Copy(outBlob.pbData, cipher, 0, (int)outBlob.cbData);
+                return cipher;
+            }
+            finally
+            {
+                if (outBlob.pbData != nint.Zero)
+                    _ = LocalFree(outBlob.pbData);
+            }
+        }
+        finally
+        {
+            byte[] zeros = new byte[length];
+            Marshal.Copy(zeros, 0, inPtr, length);
+            Marshal.FreeHGlobal(inPtr);
+        }
+    }
+
+    private static byte[] Unprotect(byte[] ciphertext)
+    {
+        int length = Math.Max(1, ciphertext.Length);
+        nint inPtr = Marshal.AllocHGlobal(length);
+        try
+        {
+            Marshal.Copy(ciphertext, 0, inPtr, ciphertext.Length);
+            var inBlob = new DataBlob
+            {
+                cbData = (uint)ciphertext.Length,
+                pbData = inPtr
+            };
+
+            if (!CryptUnprotectData(
+                    ref inBlob,
+                    nint.Zero,
+                    nint.Zero,
+                    nint.Zero,
+                    nint.Zero,
+                    CryptProtectUiForbidden,
+                    out var outBlob))
+            {
+                int error = Marshal.GetLastPInvokeError();
+                throw new InvalidOperationException($"Windows DPAPI could not decrypt the isolated vault (error {error}).");
+            }
+
+            try
+            {
+                byte[] plain = new byte[outBlob.cbData];
+                if (outBlob.cbData > 0 && outBlob.pbData != nint.Zero)
+                    Marshal.Copy(outBlob.pbData, plain, 0, (int)outBlob.cbData);
+                return plain;
+            }
+            finally
+            {
+                if (outBlob.pbData != nint.Zero)
+                {
+                    if (outBlob.cbData > 0)
+                    {
+                        byte[] zeros = new byte[outBlob.cbData];
+                        Marshal.Copy(zeros, 0, outBlob.pbData, (int)outBlob.cbData);
+                    }
+
+                    _ = LocalFree(outBlob.pbData);
+                }
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(inPtr);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DataBlob
+    {
+        public uint cbData;
+        public nint pbData;
+    }
+
+    [DllImport("Crypt32.dll", EntryPoint = "CryptProtectData", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptProtectData(
+        ref DataBlob pDataIn,
+        string? szDataDescr,
+        nint pOptionalEntropy,
+        nint pvReserved,
+        nint pPromptStruct,
+        uint dwFlags,
+        out DataBlob pDataOut);
+
+    [DllImport("Crypt32.dll", EntryPoint = "CryptUnprotectData", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptUnprotectData(
+        ref DataBlob pDataIn,
+        nint ppszDataDescr,
+        nint pOptionalEntropy,
+        nint pvReserved,
+        nint pPromptStruct,
+        uint dwFlags,
+        out DataBlob pDataOut);
+
+    [DllImport("Kernel32.dll", EntryPoint = "LocalFree", ExactSpelling = true, SetLastError = true)]
+    private static extern nint LocalFree(nint hMem);
+}
 
 internal static class WindowsCredentialStore
 {

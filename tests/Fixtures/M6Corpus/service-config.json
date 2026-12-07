@@ -1,0 +1,18 @@
+{
+  "service": "kittex-document-worker",
+  "protocol": {
+    "contract": "kittex.docworker.v1",
+    "version": "1.0"
+  },
+  "limits": {
+    "timeoutMs": 15000,
+    "maxMemoryBytes": 268435456,
+    "idleShutdownSeconds": 30
+  },
+  "features": [
+    "docx_tracked_changes",
+    "xlsx_formula_dag",
+    "pptx_slide_isolation",
+    "pdf_png_raster_preview"
+  ]
+}

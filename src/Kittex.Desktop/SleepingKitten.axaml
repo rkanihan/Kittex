@@ -1,39 +1,53 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Kittex.Desktop.SleepingKitten" Width="260" Height="195">
-  <Canvas Width="260" Height="195">
-    <!-- A kitten curled up on a closed notebook under a flowering twig. -->
-    <Path Stroke="#907771" StrokeThickness="2" Data="M245,10 Q224,27 194,35 Q173,40 145,42 M206,31 Q206,22 211,16 M180,38 L171,29" />
-    <Path Fill="#BBC2A6" Data="M212,29 Q218,13 232,13 Q227,26 212,29 Z M177,38 Q161,47 150,43 Q159,35 177,38 Z" />
-    <Path Fill="#F1BEC7" Stroke="#CF98A2" StrokeThickness="0.8"
-          Data="M194,34 C185,37 182,30 187,27 C179,25 183,17 189,20 C188,12 197,11 199,19 C205,13 210,20 204,25 C213,26 209,34 202,32 C203,40 195,41 194,34 Z M167,29 C158,31 157,25 162,23 C155,20 159,14 164,17 C163,10 170,10 171,17 C176,12 182,17 176,22 C183,23 179,29 173,27 C173,34 166,35 167,29 Z" />
-    <Path Fill="#B37D5D" Data="M193,25 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0 M166,22 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0" />
-    <Path Fill="#EDCAD1" Data="M136,58 Q139,47 148,49 Q147,56 136,58 Z M213,72 Q220,67 224,70 Q221,76 213,72 Z" />
-    <Path Fill="#E9DCD6" Data="M22,172 Q64,164 152,166 Q224,165 244,172 Q204,179 102,179 Q44,178 22,172 Z" />
-    <Path Fill="#D79DA8" Stroke="#674C50" StrokeThickness="2.5"
-          Data="M31,143 L168,135 L226,149 Q231,152 226,156 L85,171 L30,157 Q23,153 31,143 Z" />
-    <Path Fill="#FFF5E5" Stroke="#806364" StrokeThickness="1.5"
-          Data="M30,146 L84,158 L225,145 L225,153 L84,167 L29,155 Q26,151 30,146 Z" />
-    <Path Fill="#ECC0C5" Stroke="#674C50" StrokeThickness="2.5"
-          Data="M31,143 L171,130 L228,143 L83,158 Z" />
-    <Path Stroke="#B79B93" StrokeThickness="1.1" Data="M92,161 L212,149 M46,153 L69,159" />
-    <Path Fill="#A66876" Data="M180,152 L190,151 L190,163 L184,160 L180,164 Z" />
-    <!-- Body, ears and markings share a warm ink outline. -->
-    <Path Fill="#FFF2DB" Stroke="#614B49" StrokeThickness="2.7"
-          Data="M72,135 C66,112 89,83 118,78 C138,73 166,77 179,94 C187,101 191,117 185,129 C177,145 146,146 116,144 C99,146 78,145 72,135 Z" />
-    <Path Fill="#EAC7A5" Data="M134,77 Q151,75 167,85 Q161,95 149,98 Q151,88 143,84 Q140,89 135,90 Q138,83 134,77 Z" />
-    <Path Fill="#FFF5E2" Stroke="#614B49" StrokeThickness="2.6"
-          Data="M45,121 Q44,115 49,103 L49,79 Q50,75 53,78 L70,91 Q82,86 96,91 L112,80 Q116,78 115,84 L112,106 Q118,114 114,126 Q109,141 85,145 Q59,148 50,135 Q45,130 45,121 Z" />
-    <Path Fill="#E8B9B9" Data="M52,83 L54,101 L65,93 Z M108,89 L101,94 L110,101 L112,86 Z" />
-    <Path Fill="#EAC7A5" Data="M71,92 Q80,88 89,91 Q86,98 80,103 Q80,98 78,95 Q75,103 69,105 Q72,98 71,92 Z" />
-    <Path Stroke="#614B49" StrokeThickness="2.4" Data="M55,119 Q60,125 67,119 M85,118 Q91,124 98,118" />
-    <Path Fill="#BD8488" Data="M71,125 Q75,122 80,124 Q79,128 76,129 Q73,128 71,125 Z" />
-    <Path Stroke="#735753" StrokeThickness="1.4" Data="M76,128 Q76,133 71,132 M76,129 Q78,132 81,130 M51,125 L37,122 M51,130 L35,132 M101,126 L118,122 M101,130 L119,133" />
-    <Path Fill="#F9E6CC" Stroke="#614B49" StrokeThickness="2.4"
-          Data="M161,111 C180,99 197,109 198,120 C201,137 179,148 151,148 C134,148 121,146 114,143 C103,138 109,128 120,130 C135,134 154,136 168,129 Q179,123 173,118" />
-    <Path Fill="#E2B994" Data="M186,108 Q193,110 196,116 Q196,125 188,129 Q191,118 185,116 Q183,120 179,121 Q182,113 177,109 Z" />
-    <Path Fill="#FFF3DF" Stroke="#614B49" StrokeThickness="1.8"
-          Data="M77,139 C80,134 89,132 95,137 C100,139 99,145 91,147 C82,149 72,146 77,139 Z" />
-    <Path Stroke="#AF8E80" StrokeThickness="1.3" Data="M83,140 Q80,142 81,145 M89,140 Q86,143 88,145" />
+             x:Class="Kittex.Desktop.SleepingKitten"
+             Width="260"
+             Height="152"
+             IsHitTestVisible="False"
+             Focusable="False"
+             AutomationProperties.Name="Kittex sleeping kitten welcome illustration">
+  <Canvas x:Name="IllustrationCanvas" Width="260" Height="152">
+    <!-- Subtle warm studio halo behind the notebook and sleeping cat -->
+    <Ellipse x:Name="StudioHaloEllipse" Width="204" Height="118" Canvas.Left="28" Canvas.Top="18"
+             Fill="#F6ECE8" Opacity="0.60" />
+
+    <!-- Grounding paper shadow & closed clothbound notebook -->
+    <Path x:Name="GroundShadowPath" Fill="#EDE0DB" Data="M22,138 Q64,130 152,132 Q224,131 244,138 Q204,145 102,145 Q44,144 22,138 Z" />
+    <Path x:Name="NotebookSpinePath" Fill="#D59AA7" Stroke="#49383E" StrokeThickness="2.2" StrokeJoin="Round"
+          Data="M31,109 L168,101 L226,115 Q231,118 226,122 L85,137 L30,123 Q23,119 31,109 Z" />
+    <Path x:Name="NotebookPagesPath" Fill="#FFFCF8" Stroke="#6E575F" StrokeThickness="1.35" StrokeJoin="Round"
+          Data="M30,112 L84,124 L225,111 L225,119 L84,133 L29,121 Q26,117 30,112 Z" />
+    <Path x:Name="NotebookCoverPath" Fill="#F1C8CD" Stroke="#49383E" StrokeThickness="2.2" StrokeJoin="Round"
+          Data="M31,109 L171,96 L228,109 L83,124 Z" />
+    <Path x:Name="NotebookPageLinesPath" Stroke="#CCB6B4" StrokeThickness="1.05" StrokeLineCap="Round"
+          Data="M92,127 L212,115 M46,119 L69,125" />
+    <Path x:Name="NotebookBookmarkPath" Fill="#83475A" Data="M180,118 L190,117 L190,129 L184,126 L180,130 Z" />
+
+    <!-- Subtle fallen sakura petals resting quietly beside the notebook -->
+    <Path x:Name="PetalLeftPath" Classes="ambient-petal" Fill="#F1C8CD" Stroke="#CCB6B4" StrokeThickness="0.7" Opacity="0.32"
+          Data="M36,133 C39,129 45,129 47,132.5 L45.2,133.7 L46.7,135 C43.5,137.5 38,136.5 36,133 Z" />
+    <Path x:Name="PetalRightPath" Classes="ambient-petal" Fill="#F1C8CD" Stroke="#CCB6B4" StrokeThickness="0.7" Opacity="0.28"
+          Data="M214,128 C217,124 223,124.5 225,128 L223.2,129.1 L224.6,130.4 C221.5,132.8 216,131.8 214,128 Z" />
+
+    <!-- Curled sleeping kitten outlined in warm plum ink (#49383E) -->
+    <Path x:Name="KittenBodyPath" Fill="#FFF6E6" Stroke="#49383E" StrokeThickness="2.4" StrokeJoin="Round"
+          Data="M72,101 C66,78 89,49 118,44 C138,39 166,43 179,60 C187,67 191,83 185,95 C177,111 146,112 116,110 C99,112 78,111 72,101 Z" />
+    <Path x:Name="KittenBackPatchPath" Fill="#E9C7A7" Data="M134,43 Q151,41 167,51 Q161,61 149,64 Q151,54 143,50 Q140,55 135,56 Q138,49 134,43 Z" />
+    <Path x:Name="KittenHeadPath" Fill="#FFF9EE" Stroke="#49383E" StrokeThickness="2.35" StrokeJoin="Round"
+          Data="M45,87 Q44,81 49,69 L49,45 Q50,41 53,44 L70,57 Q82,52 96,57 L112,46 Q116,44 115,50 L112,72 Q118,80 114,92 Q109,107 85,111 Q59,114 50,101 Q45,96 45,87 Z" />
+    <Path x:Name="KittenInnerEarsPath" Fill="#F1C8CD" Data="M52,49 L54,67 L65,59 Z M108,55 L101,60 L110,67 L112,52 Z" />
+    <Path x:Name="KittenForeheadPatchPath" Fill="#E9C7A7" Data="M71,58 Q80,54 89,57 Q86,64 80,69 Q80,64 78,61 Q75,69 69,71 Q72,64 71,58 Z" />
+    <Path x:Name="KittenClosedEyesPath" Stroke="#49383E" StrokeThickness="2.15" StrokeLineCap="Round"
+          Data="M55,85 Q60,91 67,85 M85,84 Q91,90 98,84" />
+    <Path x:Name="KittenNosePath" Fill="#B97886" Data="M71,91 Q75,88 80,90 Q79,94 76,95 Q73,94 71,91 Z" />
+    <Path x:Name="KittenWhiskersPath" Stroke="#6E575F" StrokeThickness="1.3" StrokeLineCap="Round"
+          Data="M76,94 Q76,99 71,98 M76,95 Q78,98 81,96 M51,91 L37,88 M51,96 L35,98 M101,92 L118,88 M101,96 L119,99" />
+    <Path x:Name="KittenTailPath" Fill="#F8E7D0" Stroke="#49383E" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"
+          Data="M161,77 C180,65 197,75 198,86 C201,103 179,114 151,114 C134,114 121,112 114,109 C103,104 109,94 120,96 C135,100 154,102 168,95 Q179,89 173,84" />
+    <Path x:Name="KittenTailPatchPath" Fill="#E2B996" Data="M186,74 Q193,76 196,82 Q196,91 188,95 Q191,84 185,82 Q183,86 179,87 Q182,79 177,75 Z" />
+    <Path x:Name="KittenPawPath" Fill="#FFF7E9" Stroke="#49383E" StrokeThickness="1.75" StrokeJoin="Round"
+          Data="M77,105 C80,100 89,98 95,103 C100,105 99,111 91,113 C82,115 72,112 77,105 Z" />
+    <Path x:Name="KittenPawToesPath" Stroke="#8C737B" StrokeThickness="1.25" StrokeLineCap="Round"
+          Data="M83,106 Q80,108 81,111 M89,106 Q86,109 88,111" />
   </Canvas>
 </UserControl>

@@ -60,10 +60,13 @@ public static class ChatAttachmentValidator
 {
     public const long MaxImageBytes = 20 * 1024 * 1024;
     public const long MaxPdfBytes = 20 * 1024 * 1024;
+    public const long MaxDocumentBytes = 20 * 1024 * 1024;
     public const long MaxTextBytes = 1 * 1024 * 1024;
     public const int MaxAttachmentsPerTurn = 10;
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly UnicodeEncoding StrictUtf16Le = new(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: true);
+    private static readonly UnicodeEncoding StrictUtf16Be = new(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
 
     private static readonly HashSet<string> UnsupportedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -84,6 +87,9 @@ public static class ChatAttachmentValidator
     public static async Task<AttachmentValidationResult> ValidateFileAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (ScopedFileExplorer.ContainsTrashDirectorySegment(path))
+            return new(null, "Cannot attach files from internal workspace trash ('.kittex-trash').");
+
         var displayName = SafeFileName(path);
         FileInfo info;
         try
@@ -104,7 +110,7 @@ public static class ChatAttachmentValidator
         if (UnsupportedImageExtensions.Contains(ext))
             return new(null, UnsupportedImageFormatMessage(displayName, ext));
 
-        var maxBytes = TextExtensions.Contains(ext) ? MaxTextBytes : MaxImageBytes;
+        var maxBytes = TextExtensions.Contains(ext) ? MaxTextBytes : IsOfficeOpenXmlExtension(ext) ? MaxDocumentBytes : MaxImageBytes;
         if (info.Length > maxBytes)
         {
             var kindLabel = TextExtensions.Contains(ext) ? "1 MiB text attachment" : "20 MiB attachment";
@@ -168,6 +174,16 @@ public static class ChatAttachmentValidator
             return CreateValidated(name, "application/pdf", ChatAttachmentKind.Pdf, bytes);
         }
 
+        if (TryGetOfficeOpenXmlMediaType(ext) is { } ooxmlMediaType)
+        {
+            if (bytes.Length > MaxDocumentBytes)
+                return new(null, $"“{name}” ({FormatSize(bytes.Length)}) exceeds Kittex’s 20 MiB document limit.");
+            if (!IsValidOfficeOpenXmlPayload(ext, bytes))
+                return new(null, $"“{name}” is not a valid {ext.TrimStart('.').ToUpperInvariant()} OpenXML document.");
+
+            return CreateValidated(name, ooxmlMediaType, ChatAttachmentKind.Text, bytes);
+        }
+
         if (TextExtensions.Contains(ext))
         {
             if (bytes.Length > MaxTextBytes)
@@ -206,11 +222,124 @@ public static class ChatAttachmentValidator
             ChatAttachmentKind.Pdf => attachment.MediaType == "application/pdf" && LooksLikePdf(bytes)
                 ? null
                 : $"Attached document “{attachment.FileName}” is not a valid PDF.",
+            ChatAttachmentKind.Text when IsOfficeOpenXmlMediaType(attachment.MediaType) => IsValidOfficeOpenXmlPayload(attachment.MediaType, bytes)
+                ? null
+                : $"Attached Office document “{attachment.FileName}” is not a valid OpenXML package.",
             ChatAttachmentKind.Text => bytes.IndexOf((byte)0) < 0 && TryDecodeUtf8(bytes, out _)
                 ? null
                 : $"Attached file “{attachment.FileName}” is not valid UTF-8 text.",
             _ => $"Attached file “{attachment.FileName}” is not supported."
         };
+    }
+
+    public static bool IsKnownTextExtension(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+            return false;
+
+        return TextExtensions.Contains(Path.GetExtension(SafeFileName(fileName)));
+    }
+
+    public static bool IsOfficeOpenXmlExtension(string? fileNameOrExtension) =>
+        TryGetOfficeOpenXmlMediaType(fileNameOrExtension) is not null;
+
+    public static bool IsOfficeOpenXmlMediaType(string? mediaType) =>
+        !string.IsNullOrWhiteSpace(mediaType) &&
+        (string.Equals(mediaType.Trim(), ArtifactFormatters.DocxMediaType, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(mediaType.Trim(), ArtifactFormatters.XlsxMediaType, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(mediaType.Trim(), ArtifactFormatters.PptxMediaType, StringComparison.OrdinalIgnoreCase));
+
+    public static string? TryGetOfficeOpenXmlMediaType(string? fileNameOrExtension)
+    {
+        if (string.IsNullOrWhiteSpace(fileNameOrExtension))
+            return null;
+
+        string trimmed = fileNameOrExtension.Trim();
+        string ext = trimmed.StartsWith('.') && trimmed.IndexOfAny(['/', '\\']) < 0
+            ? trimmed.ToLowerInvariant()
+            : Path.GetExtension(SafeFileName(trimmed)).ToLowerInvariant();
+
+        return ext switch
+        {
+            ".docx" => ArtifactFormatters.DocxMediaType,
+            ".xlsx" => ArtifactFormatters.XlsxMediaType,
+            ".pptx" => ArtifactFormatters.PptxMediaType,
+            _ => null
+        };
+    }
+
+    public static bool IsValidOfficeOpenXmlPayload(string? extOrMediaType, ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < 22 || bytes[0] != 0x50 || bytes[1] != 0x4B || bytes[2] != 0x03 || bytes[3] != 0x04)
+            return false;
+
+        string norm = (extOrMediaType ?? "").Trim().ToLowerInvariant();
+        string? requiredPart = norm switch
+        {
+            ".docx" or ArtifactFormatters.DocxMediaType => "word/document.xml",
+            ".xlsx" or ArtifactFormatters.XlsxMediaType => "xl/workbook.xml",
+            ".pptx" or ArtifactFormatters.PptxMediaType => "ppt/presentation.xml",
+            _ => TryGetOfficeOpenXmlMediaType(norm) switch
+            {
+                ArtifactFormatters.DocxMediaType => "word/document.xml",
+                ArtifactFormatters.XlsxMediaType => "xl/workbook.xml",
+                ArtifactFormatters.PptxMediaType => "ppt/presentation.xml",
+                _ => null
+            }
+        };
+
+        if (requiredPart is null)
+            return false;
+
+        try
+        {
+            using var ms = new MemoryStream(bytes.ToArray(), writable: false);
+            using var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Read);
+            bool hasContentTypes = zip.Entries.Any(static e => string.Equals(e.FullName, "[Content_Types].xml", StringComparison.OrdinalIgnoreCase));
+            bool hasMainPart = zip.Entries.Any(e => string.Equals(e.FullName.TrimStart('/'), requiredPart, StringComparison.OrdinalIgnoreCase));
+            return hasContentTypes && hasMainPart;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool TryDecodeUtf16BomText(ReadOnlySpan<byte> bytes, out string text)
+    {
+        text = "";
+        if (bytes.Length < 2)
+            return false;
+
+        UnicodeEncoding? encoding = null;
+        if (bytes[0] == 0xFF && bytes[1] == 0xFE)
+            encoding = StrictUtf16Le;
+        else if (bytes[0] == 0xFE && bytes[1] == 0xFF)
+            encoding = StrictUtf16Be;
+
+        if (encoding is null)
+            return false;
+
+        ReadOnlySpan<byte> payload = bytes[2..];
+        if ((payload.Length & 1) == 1)
+            return false;
+
+        try
+        {
+            string candidate = encoding.GetString(payload);
+            foreach (char ch in candidate)
+            {
+                if (ch == '\0' || (ch < 0x20 && ch is not ('\t' or '\n' or '\r' or '\f')))
+                    return false;
+            }
+
+            text = candidate;
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
     }
 
     public static string DecodeUtf8Text(ReadOnlySpan<byte> bytes)
@@ -306,6 +435,26 @@ public static class ChatContextInspector
     // Anthropic enforces 5 MiB on base64-encoded image strings (5 * 1024 * 1024 / 4 * 3 = 3,932,160 raw bytes).
     public const long AnthropicMaxRawImageBytes = 3_932_160;
 
+    public static ModelCapabilities GetCapabilities(ChatConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (connection.Capabilities is { } endpointCaps)
+        {
+            var baseCaps = GetCapabilities(connection.Provider, connection.Model);
+            return new ModelCapabilities(
+                SupportsChat: endpointCaps.Text && baseCaps.SupportsChat,
+                SupportsImages: endpointCaps.Vision,
+                SupportsPdf: endpointCaps.Attachments,
+                SupportsTextAttachments: endpointCaps.Attachments,
+                MaxContextTokens: baseCaps.MaxContextTokens ?? 128_000,
+                MaxImageBytes: endpointCaps.Vision ? ChatAttachmentValidator.MaxImageBytes : 0,
+                MaxPdfBytes: endpointCaps.Attachments ? ChatAttachmentValidator.MaxPdfBytes : 0,
+                MaxTotalAttachmentBytes: (endpointCaps.Vision || endpointCaps.Attachments) ? 25 * 1024 * 1024 : 0);
+        }
+
+        return GetCapabilities(connection.Provider, connection.Model);
+    }
+
     public static ModelCapabilities GetCapabilities(string provider, string model)
     {
         var normalized = (model ?? "").Trim().ToLowerInvariant();
@@ -322,7 +471,29 @@ public static class ChatContextInspector
                 MaxTotalAttachmentBytes: 2 * 1024 * 1024),
 
             "openai" => GetOpenAiCapabilities(normalized),
+            "codex" => new ModelCapabilities(
+                SupportsChat: true,
+                SupportsImages: true,
+                SupportsPdf: false,
+                SupportsTextAttachments: true,
+                MaxContextTokens: 200_000,
+                MaxImageBytes: ChatAttachmentValidator.MaxImageBytes,
+                MaxPdfBytes: 0,
+                MaxTotalAttachmentBytes: 25 * 1024 * 1024),
             "anthropic" => GetAnthropicCapabilities(normalized),
+            "gemini" => GetGeminiCapabilities(normalized),
+            "deepseek" => GetDeepSeekCapabilities(normalized),
+            "grok" => GetGrokCapabilities(normalized),
+
+            "compatible" => new ModelCapabilities(
+                SupportsChat: true,
+                SupportsImages: false,
+                SupportsPdf: false,
+                SupportsTextAttachments: false,
+                MaxContextTokens: 128_000,
+                MaxImageBytes: 0,
+                MaxPdfBytes: 0,
+                MaxTotalAttachmentBytes: 0),
 
             _ => new ModelCapabilities(
                 SupportsChat: true,
@@ -344,11 +515,11 @@ public static class ChatContextInspector
     {
         if (connection.Provider != "local" && string.IsNullOrWhiteSpace(connection.Model))
         {
-            var placeholder = GetCapabilities(connection.Provider, "default");
+            var placeholder = GetCapabilities(connection with { Model = "default" });
             return new ChatContextEvaluation(placeholder, 0, [], []);
         }
 
-        var capabilities = GetCapabilities(connection.Provider, connection.Model);
+        var capabilities = GetCapabilities(connection);
         var blocking = new List<string>();
         var omitted = new List<OmittedAttachmentNotice>();
 
@@ -369,7 +540,7 @@ public static class ChatContextInspector
             if (CheckAttachmentCompatibility(connection, capabilities, attachment) is { } issue)
                 blocking.Add(issue);
             else
-                outboundBytes += attachment.ByteLength;
+                outboundBytes += EffectiveWireAttachmentBytes(attachment);
         }
 
         foreach (var turn in completedHistory)
@@ -379,7 +550,7 @@ public static class ChatContextInspector
                 if (CheckAttachmentCompatibility(connection, capabilities, attachment) is { } reason)
                     omitted.Add(new OmittedAttachmentNotice(turn.Id, attachment, reason));
                 else
-                    outboundBytes += attachment.ByteLength;
+                    outboundBytes += EffectiveWireAttachmentBytes(attachment);
             }
         }
 
@@ -401,7 +572,7 @@ public static class ChatContextInspector
 
     public static IReadOnlyList<ChatTurn> PrepareHistory(ChatConnection connection, IReadOnlyList<ChatTurn> promptHistory)
     {
-        var capabilities = GetCapabilities(connection.Provider, connection.Model);
+        var capabilities = GetCapabilities(connection);
         var adjusted = new List<ChatTurn>(promptHistory.Count);
         foreach (var turn in promptHistory)
         {
@@ -460,6 +631,15 @@ public static class ChatContextInspector
 
             ChatAttachmentKind.Pdf when attachment.ByteLength > capabilities.MaxPdfBytes =>
                 $"“{attachment.FileName}” ({ChatAttachmentValidator.FormatSize(attachment.ByteLength)}) exceeds {ProviderLabel(connection.Provider)}’s {ChatAttachmentValidator.FormatSize(capabilities.MaxPdfBytes)} PDF limit.",
+
+            ChatAttachmentKind.Text when ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType) && !capabilities.SupportsChat =>
+                $"“{ModelLabel(connection)}” does not accept chat inputs (“{attachment.FileName}”).",
+
+            ChatAttachmentKind.Text when ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType) && attachment.ByteLength > ChatAttachmentValidator.MaxDocumentBytes =>
+                $"“{attachment.FileName}” ({ChatAttachmentValidator.FormatSize(attachment.ByteLength)}) exceeds Kittex’s 20 MiB document attachment limit.",
+
+            ChatAttachmentKind.Text when ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType) =>
+                null,
 
             ChatAttachmentKind.Text when !capabilities.SupportsTextAttachments =>
                 $"“{ModelLabel(connection)}” does not accept text file attachments (“{attachment.FileName}”).",
@@ -520,10 +700,17 @@ public static class ChatContextInspector
     private static long EstimateTextTokens(string? text) =>
         string.IsNullOrEmpty(text) ? 0 : (Encoding.UTF8.GetByteCount(text) + 3L) / 4L;
 
+    private static long EffectiveWireAttachmentBytes(ChatAttachment attachment) =>
+        ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType)
+            ? Math.Min(attachment.ByteLength, 64 * 1024L)
+            : attachment.ByteLength;
+
     private static long EstimateAttachmentTokens(ChatAttachment attachment) => attachment.Kind switch
     {
         ChatAttachmentKind.Image => 1_100,
         ChatAttachmentKind.Pdf => Math.Clamp((attachment.ByteLength + 119L) / 120L, 500L, 32_000L),
+        ChatAttachmentKind.Text when ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType) =>
+            Math.Clamp((attachment.ByteLength + 119L) / 120L, 250L, 12_000L),
         ChatAttachmentKind.Text => (attachment.ByteLength + 3L) / 4L + 12L,
         _ => 100
     };
@@ -633,10 +820,69 @@ public static class ChatContextInspector
             MaxTotalAttachmentBytes: 24 * 1024 * 1024);
     }
 
+    private static ModelCapabilities GetGeminiCapabilities(string model)
+    {
+        if (model.Contains("embedding", StringComparison.Ordinal) ||
+            model.StartsWith("imagen", StringComparison.Ordinal) ||
+            model.StartsWith("veo", StringComparison.Ordinal))
+        {
+            return new ModelCapabilities(false, false, false, false, null, 0, 0, 0);
+        }
+
+        return new ModelCapabilities(
+            SupportsChat: true,
+            SupportsImages: true,
+            SupportsPdf: true,
+            SupportsTextAttachments: true,
+            MaxContextTokens: 1_000_000,
+            MaxImageBytes: ChatAttachmentValidator.MaxImageBytes,
+            MaxPdfBytes: ChatAttachmentValidator.MaxPdfBytes,
+            MaxTotalAttachmentBytes: 25 * 1024 * 1024);
+    }
+
+    private static ModelCapabilities GetDeepSeekCapabilities(string model) => new(
+        SupportsChat: !model.Contains("embedding", StringComparison.Ordinal),
+        SupportsImages: false,
+        SupportsPdf: false,
+        SupportsTextAttachments: true,
+        MaxContextTokens: 128_000,
+        MaxImageBytes: 0,
+        MaxPdfBytes: 0,
+        MaxTotalAttachmentBytes: 5 * 1024 * 1024);
+
+    private static ModelCapabilities GetGrokCapabilities(string model)
+    {
+        if (model.Contains("imagine", StringComparison.Ordinal) ||
+            model.Contains("image-gen", StringComparison.Ordinal) ||
+            model.Contains("embedding", StringComparison.Ordinal))
+        {
+            return new ModelCapabilities(false, false, false, false, null, 0, 0, 0);
+        }
+
+        bool supportsVision = model.Contains("vision", StringComparison.Ordinal) ||
+                              model.StartsWith("grok-4", StringComparison.Ordinal);
+
+        return new ModelCapabilities(
+            SupportsChat: true,
+            SupportsImages: supportsVision,
+            SupportsPdf: false,
+            SupportsTextAttachments: true,
+            MaxContextTokens: 131_072,
+            MaxImageBytes: supportsVision ? ChatAttachmentValidator.MaxImageBytes : 0,
+            MaxPdfBytes: 0,
+            MaxTotalAttachmentBytes: supportsVision ? 20 * 1024 * 1024 : 5 * 1024 * 1024);
+    }
+
     private static string ProviderLabel(string provider) => provider switch
     {
         "openai" => "OpenAI API",
         "anthropic" => "Anthropic API",
+        "gemini" => "Gemini API",
+        "deepseek" => "DeepSeek API",
+        "grok" => "xAI Grok API",
+        "compatible" => "Compatible endpoint",
+        "codex" => "Codex session",
+        "claude-code" => "Claude Code",
         _ => "Local demo"
     };
 

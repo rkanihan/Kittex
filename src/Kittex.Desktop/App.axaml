@@ -1,58 +1,1311 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Kittex.Desktop"
              x:Class="Kittex.Desktop.App"
-             Name="Kittex" RequestedThemeVariant="Light">
+             Name="Kittex"
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <!-- Index 0: Direct fallback dictionary (kept synced in App.axaml.cs for Resources[key] indexers)
+             plus shared non-color design tokens (radii, spacing, shadows, typography, ControlThemes). -->
+        <ResourceDictionary>
+          <!-- Default Light Palette Mirrors (for direct Resources[key] lookups) -->
+          <SolidColorBrush x:Key="Paper">#FFFCF8</SolidColorBrush>
+          <SolidColorBrush x:Key="Sidebar">#F8EEEA</SolidColorBrush>
+          <SolidColorBrush x:Key="Card">#FFFEFC</SolidColorBrush>
+          <SolidColorBrush x:Key="UserBubble">#F6ECE8</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#413238</SolidColorBrush>
+          <SolidColorBrush x:Key="InkSoft">#49383E</SolidColorBrush>
+          <SolidColorBrush x:Key="SecondaryInk">#6E575F</SolidColorBrush>
+          <SolidColorBrush x:Key="MutedReadableInk">#735C64</SolidColorBrush>
+          <SolidColorBrush x:Key="MutedInk">#8C737B</SolidColorBrush>
+          <SolidColorBrush x:Key="OnPrimaryInk">#FFFCF8</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentRose">#83475A</SolidColorBrush>
+          <SolidColorBrush x:Key="PrimarySurface">#413238</SolidColorBrush>
+          <SolidColorBrush x:Key="PrimaryHover">#59424A</SolidColorBrush>
+          <SolidColorBrush x:Key="PrimaryActive">#31252A</SolidColorBrush>
+          <SolidColorBrush x:Key="FocusRing">#83475A</SolidColorBrush>
+          <SolidColorBrush x:Key="Blossom">#F1C8CD</SolidColorBrush>
+          <SolidColorBrush x:Key="Blush">#F1E5E1</SolidColorBrush>
+          <SolidColorBrush x:Key="Rule">#DFCECC</SolidColorBrush>
+          <SolidColorBrush x:Key="RuleStrong">#CCB6B4</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusDot">#83475A</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSurface">#F7EFEA</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeHeaderSurface">#F2E6E1</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusSuccessInk">#235D3A</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusSuccessBg">#ECF6F0</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusSuccessBorder">#B7DEC6</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusWarningInk">#7D4910</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusWarningBg">#FDF3E6</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusWarningBorder">#E8C89E</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusDangerInk">#8E2832</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusDangerBg">#FCECEE</SolidColorBrush>
+          <SolidColorBrush x:Key="StatusDangerBorder">#E6B5BC</SolidColorBrush>
+          <SolidColorBrush x:Key="DiffAddedBg">#ECF6F0</SolidColorBrush>
+          <SolidColorBrush x:Key="DiffAddedInk">#235D3A</SolidColorBrush>
+          <SolidColorBrush x:Key="DiffRemovedBg">#FCECEE</SolidColorBrush>
+          <SolidColorBrush x:Key="DiffRemovedInk">#8E2832</SolidColorBrush>
+          <SolidColorBrush x:Key="SegmentedActiveBorder" Color="Transparent" />
+
+          <!-- Harmonized Corner Radii (6 / 10 / 14 px + Capsule Pill) -->
+          <CornerRadius x:Key="RadiusSm">6</CornerRadius>
+          <CornerRadius x:Key="RadiusMd">10</CornerRadius>
+          <CornerRadius x:Key="RadiusLg">14</CornerRadius>
+          <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+          <!-- Strict 4 / 8 / 12 / 16 / 24 / 32 px Spacing Scale -->
+          <x:Double x:Key="Space1">4</x:Double>
+          <x:Double x:Key="Space2">8</x:Double>
+          <x:Double x:Key="Space3">12</x:Double>
+          <x:Double x:Key="Space4">16</x:Double>
+          <x:Double x:Key="Space5">24</x:Double>
+          <x:Double x:Key="Space6">32</x:Double>
+          <Thickness x:Key="PadXs">4</Thickness>
+          <Thickness x:Key="PadSm">8</Thickness>
+          <Thickness x:Key="PadMd">12</Thickness>
+          <Thickness x:Key="PadLg">16</Thickness>
+          <Thickness x:Key="PadXl">24</Thickness>
+          <Thickness x:Key="Pad2Xl">32</Thickness>
+
+          <!-- Warm Elevation Shadows -->
+          <BoxShadows x:Key="ShadowSegmentedPill">0 1 3 0 #14413238</BoxShadows>
+          <BoxShadows x:Key="ShadowCard">0 2 8 0 #10413238</BoxShadows>
+          <BoxShadows x:Key="ShadowComposer">0 6 20 0 #16413238</BoxShadows>
+          <BoxShadows x:Key="ShadowFlyout">0 10 28 0 #22413238</BoxShadows>
+
+          <!-- Typography Tokens (Lora Editorial Serif + UI Sans + Monospace) -->
+          <FontFamily x:Key="Wordmark">avares://Kittex/Assets#Lora, Sitka Heading, Georgia, serif</FontFamily>
+          <FontFamily x:Key="DisplayFont">avares://Kittex/Assets#Lora, Sitka Heading, Georgia, serif</FontFamily>
+          <FontFamily x:Key="SansFont">Segoe UI Variable Text, Segoe UI, sans-serif</FontFamily>
+          <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, monospace</FontFamily>
+          <x:Double x:Key="ProseFontSize">14</x:Double>
+          <x:Double x:Key="ProseLineHeight">24</x:Double>
+          <x:Double x:Key="MonoFontSize">12.5</x:Double>
+
+          <!-- Custom Kittex Button ControlTheme (supports KittexIcons.Icon + string .Content + 2px focus-visible) -->
+          <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource Card}" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Panel>
+                  <Border x:Name="PART_Border"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}"
+                          Padding="{TemplateBinding Padding}">
+                    <Grid ColumnDefinitions="Auto,*"
+                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                      <PathIcon x:Name="PART_ButtonIcon"
+                                x:DataType="Button"
+                                Classes="kittex-icon"
+                                IsVisible="False"
+                                Width="{Binding (local:KittexIcons.IconSize), RelativeSource={RelativeSource TemplatedParent}}"
+                                Height="{Binding (local:KittexIcons.IconSize), RelativeSource={RelativeSource TemplatedParent}}"
+                                Data="{Binding (local:KittexIcons.Icon), RelativeSource={RelativeSource TemplatedParent}}"
+                                Foreground="{TemplateBinding Foreground}"
+                                VerticalAlignment="Center" />
+                      <ContentPresenter x:Name="PART_ContentPresenter"
+                                        Grid.Column="1"
+                                        Background="Transparent"
+                                        Content="{TemplateBinding Content}"
+                                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                                        RecognizesAccessKey="True"
+                                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Grid>
+                  </Border>
+                  <Border x:Name="PART_FocusRing"
+                          IsHitTestVisible="False"
+                          IsVisible="False"
+                          Margin="-2"
+                          CornerRadius="8"
+                          BorderBrush="{DynamicResource FocusRing}"
+                          BorderThickness="2"
+                          Background="Transparent" />
+                </Panel>
+              </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_Border">
+              <Setter Property="Background" Value="{DynamicResource Blush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource RuleStrong}" />
+            </Style>
+            <Style Selector="^:pressed /template/ Border#PART_Border">
+              <Setter Property="Background" Value="{DynamicResource Blossom}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_FocusRing">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:disabled">
+              <Setter Property="Opacity" Value="0.45" />
+              <Setter Property="Cursor" Value="Arrow" />
+            </Style>
+            <Style Selector="^.has-kittex-icon /template/ PathIcon#PART_ButtonIcon">
+              <Setter Property="IsVisible" Value="True" />
+              <Setter Property="Margin" Value="0" />
+            </Style>
+            <Style Selector="^.has-kittex-icon-with-label /template/ PathIcon#PART_ButtonIcon">
+              <Setter Property="Margin" Value="0,0,6,0" />
+            </Style>
+          </ControlTheme>
+
+          <!-- Custom Kittex ComboBox & ComboBoxItem ControlThemes -->
+          <ControlTheme x:Key="{x:Type ComboBoxItem}" TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Panel>
+                  <Border x:Name="PART_ItemBorder"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}"
+                          Padding="{TemplateBinding Padding}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Border x:Name="PART_ActiveDot"
+                              Width="3"
+                              CornerRadius="999"
+                              Margin="0,2,7,2"
+                              Background="{DynamicResource AccentRose}"
+                              IsVisible="False" />
+                      <ContentPresenter x:Name="PART_ContentPresenter"
+                                        Grid.Column="1"
+                                        Content="{TemplateBinding Content}"
+                                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Grid>
+                  </Border>
+                  <Border x:Name="PART_FocusRing"
+                          IsHitTestVisible="False"
+                          IsVisible="False"
+                          Margin="-1"
+                          CornerRadius="7"
+                          BorderBrush="{DynamicResource FocusRing}"
+                          BorderThickness="2" />
+                </Panel>
+              </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_ItemBorder">
+              <Setter Property="Background" Value="{DynamicResource Blush}" />
+            </Style>
+            <Style Selector="^:selected">
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style Selector="^:selected /template/ Border#PART_ItemBorder">
+              <Setter Property="Background" Value="{DynamicResource Blossom}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+            </Style>
+            <Style Selector="^:selected /template/ Border#PART_ActiveDot">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_FocusRing">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+          </ControlTheme>
+
+          <ControlTheme x:Key="{x:Type ComboBox}" TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource Card}" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="MinHeight" Value="31" />
+            <Setter Property="MaxDropDownHeight" Value="340" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="PlaceholderForeground" Value="{DynamicResource MutedReadableInk}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Panel>
+                  <Border x:Name="PART_Border"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}"
+                          MinHeight="{TemplateBinding MinHeight}">
+                    <Grid ColumnDefinitions="*,Auto" Margin="{TemplateBinding Padding}" ColumnSpacing="8">
+                      <Panel VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                        <TextBlock x:Name="PlaceholderTextBlock"
+                                   Text="{TemplateBinding PlaceholderText}"
+                                   Foreground="{TemplateBinding PlaceholderForeground}"
+                                   TextTrimming="CharacterEllipsis"
+                                   IsVisible="{TemplateBinding SelectionBoxItem, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <ContentControl Content="{TemplateBinding SelectionBoxItem}"
+                                        ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                      </Panel>
+                      <PathIcon Grid.Column="1"
+                                Classes="kittex-icon"
+                                Width="13"
+                                Height="13"
+                                Data="{x:Static local:KittexIcons.ChevronDown}"
+                                Foreground="{DynamicResource SecondaryInk}"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False" />
+                    </Grid>
+                  </Border>
+                  <Border x:Name="PART_FocusRing"
+                          IsHitTestVisible="False"
+                          IsVisible="False"
+                          Margin="-2"
+                          CornerRadius="8"
+                          BorderBrush="{DynamicResource FocusRing}"
+                          BorderThickness="2" />
+                  <Popup x:Name="PART_Popup"
+                         x:DataType="ComboBox"
+                         WindowManagerAddShadowHint="False"
+                         IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
+                         MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                         MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                         PlacementTarget="PART_Border"
+                         IsLightDismissEnabled="True"
+                         InheritsTransform="True">
+                    <Border Margin="4"
+                            Background="{DynamicResource Card}"
+                            BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource RadiusMd}"
+                            BoxShadow="{DynamicResource ShadowFlyout}"
+                            Padding="4">
+                      <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                    VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}"
+                                    IsDeferredScrollingEnabled="{TemplateBinding (ScrollViewer.IsDeferredScrollingEnabled)}">
+                        <ItemsPresenter x:Name="PART_ItemsPresenter"
+                                        ItemsPanel="{TemplateBinding ItemsPanel}" />
+                      </ScrollViewer>
+                    </Border>
+                  </Popup>
+                </Panel>
+              </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_Border">
+              <Setter Property="Background" Value="{DynamicResource Blush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource RuleStrong}" />
+            </Style>
+            <Style Selector="^:dropdownopen /template/ Border#PART_Border">
+              <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_FocusRing">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:disabled">
+              <Setter Property="Opacity" Value="0.45" />
+              <Setter Property="Cursor" Value="Arrow" />
+            </Style>
+          </ControlTheme>
+
+          <!-- Borderless Default ListBox & Pill ListBoxItem ControlThemes -->
+          <ControlTheme x:Key="{x:Type ListBox}" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="ScrollViewer.IsScrollChainingEnabled" Value="True" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Border x:Name="PART_ListBorder"
+                        ClipToBounds="{TemplateBinding ClipToBounds}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                  <ScrollViewer x:Name="PART_ScrollViewer"
+                                VerticalSnapPointsType="{TemplateBinding (ScrollViewer.VerticalSnapPointsType)}"
+                                HorizontalSnapPointsType="{TemplateBinding (ScrollViewer.HorizontalSnapPointsType)}"
+                                HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}"
+                                IsScrollChainingEnabled="{TemplateBinding (ScrollViewer.IsScrollChainingEnabled)}"
+                                AllowAutoHide="{TemplateBinding (ScrollViewer.AllowAutoHide)}"
+                                BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}">
+                    <ItemsPresenter x:Name="PART_ItemsPresenter"
+                                    ItemsPanel="{TemplateBinding ItemsPanel}"
+                                    Margin="{TemplateBinding Padding}" />
+                  </ScrollViewer>
+                </Border>
+              </ControlTemplate>
+            </Setter>
+          </ControlTheme>
+
+          <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Panel>
+                  <Border x:Name="PART_ItemBorder"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}"
+                          Padding="{TemplateBinding Padding}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Border x:Name="PART_ActiveBar"
+                              Width="3"
+                              CornerRadius="999"
+                              Margin="0,2,8,2"
+                              Background="{DynamicResource AccentRose}"
+                              IsVisible="False" />
+                      <ContentPresenter x:Name="PART_ContentPresenter"
+                                        Grid.Column="1"
+                                        Background="Transparent"
+                                        Content="{TemplateBinding Content}"
+                                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Grid>
+                  </Border>
+                  <Border x:Name="PART_FocusRing"
+                          IsHitTestVisible="False"
+                          IsVisible="False"
+                          Margin="-1"
+                          CornerRadius="11"
+                          BorderBrush="{DynamicResource FocusRing}"
+                          BorderThickness="2" />
+                </Panel>
+              </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_ItemBorder">
+              <Setter Property="Background" Value="{DynamicResource Blush}" />
+            </Style>
+            <Style Selector="^:selected">
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style Selector="^:selected /template/ Border#PART_ItemBorder">
+              <Setter Property="Background" Value="{DynamicResource Blossom}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+            </Style>
+            <Style Selector="^:selected /template/ Border#PART_ActiveBar">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_FocusRing">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+          </ControlTheme>
+
+          <!-- Segmented Kittex TabControl & TabItem ControlThemes (preserves TabControl/TabItem types) -->
+          <ControlTheme x:Key="{x:Type TabControl}" TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="0,6,0,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="ItemsPanel">
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </Setter>
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Border Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                  <DockPanel>
+                    <Border x:Name="PART_TabStripBorder"
+                            DockPanel.Dock="Top"
+                            Background="{DynamicResource Blush}"
+                            BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="3"
+                            HorizontalAlignment="Left">
+                      <ItemsPresenter x:Name="PART_ItemsPresenter"
+                                      ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </Border>
+                    <ContentPresenter x:Name="PART_SelectedContentHost"
+                                      Margin="{TemplateBinding Padding}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                      Content="{TemplateBinding SelectedContent}"
+                                      ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+                  </DockPanel>
+                </Border>
+              </ControlTemplate>
+            </Setter>
+          </ControlTheme>
+
+          <ControlTheme x:Key="{x:Type TabItem}" TargetType="TabItem">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryInk}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Panel>
+                  <Border x:Name="PART_TabBorder"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}"
+                          Padding="{TemplateBinding Padding}">
+                    <Grid RowDefinitions="*,Auto">
+                      <ContentPresenter x:Name="PART_ContentPresenter"
+                                        Content="{TemplateBinding Header}"
+                                        ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                        RecognizesAccessKey="True" />
+                      <Border x:Name="PART_SelectedPipe"
+                              Grid.Row="1"
+                              Height="2"
+                              CornerRadius="999"
+                              Margin="2,2,2,0"
+                              Background="{DynamicResource AccentRose}"
+                              IsVisible="False" />
+                    </Grid>
+                  </Border>
+                  <Border x:Name="PART_FocusRing"
+                          IsHitTestVisible="False"
+                          IsVisible="False"
+                          Margin="-1"
+                          CornerRadius="7"
+                          BorderBrush="{DynamicResource FocusRing}"
+                          BorderThickness="2" />
+                </Panel>
+              </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+              <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            </Style>
+            <Style Selector="^:pointerover /template/ Border#PART_TabBorder">
+              <Setter Property="Background" Value="{DynamicResource Paper}" />
+            </Style>
+            <Style Selector="^:selected">
+              <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style Selector="^:selected /template/ Border#PART_TabBorder">
+              <Setter Property="Background" Value="{DynamicResource Card}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource SegmentedActiveBorder}" />
+              <Setter Property="BoxShadow" Value="{DynamicResource ShadowSegmentedPill}" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_FocusRing">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:disabled">
+              <Setter Property="Opacity" Value="0.45" />
+            </Style>
+          </ControlTheme>
+
+          <!-- Elevated FlyoutPresenter ControlTheme -->
+          <ControlTheme x:Key="{x:Type FlyoutPresenter}" TargetType="FlyoutPresenter">
+            <Setter Property="Background" Value="{DynamicResource Card}" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}" />
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Border Margin="6"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        BoxShadow="{DynamicResource ShadowFlyout}"
+                        Padding="{TemplateBinding Padding}">
+                  <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}">
+                    <ContentPresenter Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                  </ScrollViewer>
+                </Border>
+              </ControlTemplate>
+            </Setter>
+          </ControlTheme>
+
+          <!-- Crisp Kittex CheckBox ControlTheme -->
+          <ControlTheme x:Key="{x:Type CheckBox}" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="Background" Value="{DynamicResource Card}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource RuleStrong}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,0,0,0" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Template">
+              <ControlTemplate>
+                <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center" Background="Transparent">
+                  <Panel VerticalAlignment="Center">
+                    <Border x:Name="PART_CheckBoxBorder"
+                            Width="16"
+                            Height="16"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                      <Path x:Name="PART_CheckGlyph"
+                            IsVisible="False"
+                            Stretch="Uniform"
+                            Width="10"
+                            Height="8"
+                            Stroke="{DynamicResource OnPrimaryInk}"
+                            StrokeThickness="2"
+                            StrokeLineCap="Round"
+                            StrokeJoin="Round"
+                            Data="M 1.5,4.5 L 4.2,7.2 L 9.5,1.5" />
+                    </Border>
+                    <Border x:Name="PART_FocusRing"
+                            IsHitTestVisible="False"
+                            IsVisible="False"
+                            Margin="-2"
+                            CornerRadius="6"
+                            BorderBrush="{DynamicResource FocusRing}"
+                            BorderThickness="2" />
+                  </Panel>
+                  <ContentPresenter x:Name="PART_ContentPresenter"
+                                    Grid.Column="1"
+                                    Margin="{TemplateBinding Padding}"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    RecognizesAccessKey="True" />
+                </Grid>
+              </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_CheckBoxBorder">
+              <Setter Property="Background" Value="{DynamicResource Blush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+            </Style>
+            <Style Selector="^:checked /template/ Border#PART_CheckBoxBorder">
+              <Setter Property="Background" Value="{DynamicResource AccentRose}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+            </Style>
+            <Style Selector="^:checked /template/ Path#PART_CheckGlyph">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_FocusRing">
+              <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:disabled">
+              <Setter Property="Opacity" Value="0.45" />
+              <Setter Property="Cursor" Value="Arrow" />
+            </Style>
+          </ControlTheme>
+        </ResourceDictionary>
+
+        <!-- Index 1 (Highest Precedence): ThemeDictionaries for Light (default) and HighContrast -->
+        <ResourceDictionary>
+          <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Default">
+              <SolidColorBrush x:Key="Paper">#FFFCF8</SolidColorBrush>
+              <SolidColorBrush x:Key="Sidebar">#F8EEEA</SolidColorBrush>
+              <SolidColorBrush x:Key="Card">#FFFEFC</SolidColorBrush>
+              <SolidColorBrush x:Key="UserBubble">#F6ECE8</SolidColorBrush>
+              <SolidColorBrush x:Key="Ink">#413238</SolidColorBrush>
+              <SolidColorBrush x:Key="InkSoft">#49383E</SolidColorBrush>
+              <SolidColorBrush x:Key="SecondaryInk">#6E575F</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedReadableInk">#735C64</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedInk">#8C737B</SolidColorBrush>
+              <SolidColorBrush x:Key="OnPrimaryInk">#FFFCF8</SolidColorBrush>
+              <SolidColorBrush x:Key="AccentRose">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimarySurface">#413238</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryHover">#59424A</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryActive">#31252A</SolidColorBrush>
+              <SolidColorBrush x:Key="FocusRing">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="Blossom">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="Blush">#F1E5E1</SolidColorBrush>
+              <SolidColorBrush x:Key="Rule">#DFCECC</SolidColorBrush>
+              <SolidColorBrush x:Key="RuleStrong">#CCB6B4</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDot">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeSurface">#F7EFEA</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeHeaderSurface">#F2E6E1</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessInk">#235D3A</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBg">#ECF6F0</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBorder">#B7DEC6</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningInk">#7D4910</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBg">#FDF3E6</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBorder">#E8C89E</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerInk">#8E2832</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBg">#FCECEE</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBorder">#E6B5BC</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedBg">#ECF6F0</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedInk">#235D3A</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedBg">#FCECEE</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedInk">#8E2832</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbBrush">#526E575F</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbHoverBrush">#9983475A</SolidColorBrush>
+              <SolidColorBrush x:Key="SegmentedActiveBorder" Color="Transparent" />
+              <BoxShadows x:Key="ShadowSegmentedPill">0 1 3 0 #14413238</BoxShadows>
+
+              <!-- Harmonize SimpleTheme fallback brushes with warm Kittex palette -->
+              <SolidColorBrush x:Key="ThemeBackgroundBrush">#FFFCF8</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundBrush">#413238</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundLowBrush">#6E575F</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderLowBrush">#DFCECC</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderMidBrush">#CCB6B4</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderHighBrush">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlLowBrush">#F8EEEA</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidBrush">#FFFEFC</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidHighBrush">#F1E5E1</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighBrush">#DFCECC</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlVeryHighBrush">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightLowBrush">#F1E5E1</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightMidBrush">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightHighBrush">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeAccentBrush">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightBrush">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightForegroundBrush">#413238</SolidColorBrush>
+            </ResourceDictionary>
+
+            <ResourceDictionary x:Key="Light">
+              <SolidColorBrush x:Key="Paper">#FFFCF8</SolidColorBrush>
+              <SolidColorBrush x:Key="Sidebar">#F8EEEA</SolidColorBrush>
+              <SolidColorBrush x:Key="Card">#FFFEFC</SolidColorBrush>
+              <SolidColorBrush x:Key="UserBubble">#F6ECE8</SolidColorBrush>
+              <SolidColorBrush x:Key="Ink">#413238</SolidColorBrush>
+              <SolidColorBrush x:Key="InkSoft">#49383E</SolidColorBrush>
+              <SolidColorBrush x:Key="SecondaryInk">#6E575F</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedReadableInk">#735C64</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedInk">#8C737B</SolidColorBrush>
+              <SolidColorBrush x:Key="OnPrimaryInk">#FFFCF8</SolidColorBrush>
+              <SolidColorBrush x:Key="AccentRose">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimarySurface">#413238</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryHover">#59424A</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryActive">#31252A</SolidColorBrush>
+              <SolidColorBrush x:Key="FocusRing">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="Blossom">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="Blush">#F1E5E1</SolidColorBrush>
+              <SolidColorBrush x:Key="Rule">#DFCECC</SolidColorBrush>
+              <SolidColorBrush x:Key="RuleStrong">#CCB6B4</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDot">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeSurface">#F7EFEA</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeHeaderSurface">#F2E6E1</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessInk">#235D3A</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBg">#ECF6F0</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBorder">#B7DEC6</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningInk">#7D4910</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBg">#FDF3E6</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBorder">#E8C89E</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerInk">#8E2832</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBg">#FCECEE</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBorder">#E6B5BC</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedBg">#ECF6F0</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedInk">#235D3A</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedBg">#FCECEE</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedInk">#8E2832</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbBrush">#526E575F</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbHoverBrush">#9983475A</SolidColorBrush>
+              <SolidColorBrush x:Key="SegmentedActiveBorder" Color="Transparent" />
+              <BoxShadows x:Key="ShadowSegmentedPill">0 1 3 0 #14413238</BoxShadows>
+
+              <SolidColorBrush x:Key="ThemeBackgroundBrush">#FFFCF8</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundBrush">#413238</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundLowBrush">#6E575F</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderLowBrush">#DFCECC</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderMidBrush">#CCB6B4</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderHighBrush">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlLowBrush">#F8EEEA</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidBrush">#FFFEFC</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidHighBrush">#F1E5E1</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighBrush">#DFCECC</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlVeryHighBrush">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightLowBrush">#F1E5E1</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightMidBrush">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightHighBrush">#83475A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeAccentBrush">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightBrush">#F1C8CD</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightForegroundBrush">#413238</SolidColorBrush>
+            </ResourceDictionary>
+
+            <!-- Warm Visual Mode (Tinted Low-Glare Parchment Light Theme >= 4.5:1 WCAG AA Contrast) -->
+            <ResourceDictionary x:Key="{x:Static local:App.WarmTheme}">
+              <SolidColorBrush x:Key="Paper">#EDE2DA</SolidColorBrush>
+              <SolidColorBrush x:Key="Sidebar">#E3D5CC</SolidColorBrush>
+              <SolidColorBrush x:Key="Card">#F3EAE3</SolidColorBrush>
+              <SolidColorBrush x:Key="UserBubble">#E5D7CE</SolidColorBrush>
+              <SolidColorBrush x:Key="Ink">#38292F</SolidColorBrush>
+              <SolidColorBrush x:Key="InkSoft">#413037</SolidColorBrush>
+              <SolidColorBrush x:Key="SecondaryInk">#5B454D</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedReadableInk">#644D55</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedInk">#7A616A</SolidColorBrush>
+              <SolidColorBrush x:Key="OnPrimaryInk">#F5EDE6</SolidColorBrush>
+              <SolidColorBrush x:Key="AccentRose">#7A3E51</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimarySurface">#3B2B31</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryHover">#503B43</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryActive">#2B1F24</SolidColorBrush>
+              <SolidColorBrush x:Key="FocusRing">#7A3E51</SolidColorBrush>
+              <SolidColorBrush x:Key="Blossom">#E5B7C0</SolidColorBrush>
+              <SolidColorBrush x:Key="Blush">#DFD0C7</SolidColorBrush>
+              <SolidColorBrush x:Key="Rule">#CBBAB4</SolidColorBrush>
+              <SolidColorBrush x:Key="RuleStrong">#B8A49E</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDot">#7A3E51</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeSurface">#E6DBD2</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeHeaderSurface">#DED0C6</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessInk">#1E5333</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBg">#DCEBE1</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBorder">#A6CEB6</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningInk">#6E3F0B</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBg">#EFE2CE</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBorder">#D6B489</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerInk">#80212B</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBg">#EED9DC</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBorder">#D6A2AA</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedBg">#DCEBE1</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedInk">#1E5333</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedBg">#EED9DC</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedInk">#80212B</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbBrush">#585B454D</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbHoverBrush">#997A3E51</SolidColorBrush>
+              <SolidColorBrush x:Key="SegmentedActiveBorder" Color="Transparent" />
+              <BoxShadows x:Key="ShadowSegmentedPill">0 1 3 0 #1838292F</BoxShadows>
+              <BoxShadows x:Key="ShadowCard">0 2 8 0 #1438292F</BoxShadows>
+              <BoxShadows x:Key="ShadowComposer">0 6 20 0 #1C38292F</BoxShadows>
+              <BoxShadows x:Key="ShadowFlyout">0 10 28 0 #2838292F</BoxShadows>
+
+              <SolidColorBrush x:Key="ThemeBackgroundBrush">#EDE2DA</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundBrush">#38292F</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundLowBrush">#5B454D</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderLowBrush">#CBBAB4</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderMidBrush">#B8A49E</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderHighBrush">#7A3E51</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlLowBrush">#E3D5CC</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidBrush">#F3EAE3</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidHighBrush">#DFD0C7</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighBrush">#CBBAB4</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlVeryHighBrush">#7A3E51</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightLowBrush">#DFD0C7</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightMidBrush">#E5B7C0</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightHighBrush">#7A3E51</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeAccentBrush">#E5B7C0</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightBrush">#E5B7C0</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightForegroundBrush">#38292F</SolidColorBrush>
+            </ResourceDictionary>
+
+            <!-- Dark Visual Mode (Nocturnal Plum-Espresso & Warm Cream >= 4.5:1 WCAG AA Contrast) -->
+            <ResourceDictionary x:Key="Dark">
+              <SolidColorBrush x:Key="Paper">#1C1619</SolidColorBrush>
+              <SolidColorBrush x:Key="Sidebar">#161114</SolidColorBrush>
+              <SolidColorBrush x:Key="Card">#261E22</SolidColorBrush>
+              <SolidColorBrush x:Key="UserBubble">#2E2329</SolidColorBrush>
+              <SolidColorBrush x:Key="Ink">#F3EAE5</SolidColorBrush>
+              <SolidColorBrush x:Key="InkSoft">#E8DDD8</SolidColorBrush>
+              <SolidColorBrush x:Key="SecondaryInk">#C4B1B8</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedReadableInk">#B39EA6</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedInk">#947E87</SolidColorBrush>
+              <SolidColorBrush x:Key="OnPrimaryInk">#1B1418</SolidColorBrush>
+              <SolidColorBrush x:Key="AccentRose">#E497A8</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimarySurface">#E295A6</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryHover">#ECA7B7</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryActive">#CE8092</SolidColorBrush>
+              <SolidColorBrush x:Key="FocusRing">#E497A8</SolidColorBrush>
+              <SolidColorBrush x:Key="Blossom">#472B35</SolidColorBrush>
+              <SolidColorBrush x:Key="Blush">#2C2227</SolidColorBrush>
+              <SolidColorBrush x:Key="Rule">#3C2F36</SolidColorBrush>
+              <SolidColorBrush x:Key="RuleStrong">#53414A</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDot">#E497A8</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeSurface">#161215</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeHeaderSurface">#211A1E</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessInk">#87DBA6</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBg">#16291E</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBorder">#2D593F</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningInk">#F2C47E</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBg">#2B2114</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBorder">#5C4425</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerInk">#F598A2</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBg">#2D171B</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBorder">#632F38</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedBg">#16291E</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedInk">#87DBA6</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedBg">#2D171B</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedInk">#F598A2</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbBrush">#58C4B1B8</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbHoverBrush">#99E497A8</SolidColorBrush>
+              <SolidColorBrush x:Key="SegmentedActiveBorder" Color="Transparent" />
+              <BoxShadows x:Key="ShadowSegmentedPill">0 1 3 0 #45000000</BoxShadows>
+              <BoxShadows x:Key="ShadowCard">0 2 10 0 #38000000</BoxShadows>
+              <BoxShadows x:Key="ShadowComposer">0 8 24 0 #4D000000</BoxShadows>
+              <BoxShadows x:Key="ShadowFlyout">0 12 32 0 #66000000</BoxShadows>
+
+              <SolidColorBrush x:Key="ThemeBackgroundBrush">#1C1619</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundBrush">#F3EAE5</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundLowBrush">#C4B1B8</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderLowBrush">#3C2F36</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderMidBrush">#53414A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderHighBrush">#E497A8</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlLowBrush">#161114</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidBrush">#261E22</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidHighBrush">#2C2227</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighBrush">#3C2F36</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlVeryHighBrush">#E497A8</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightLowBrush">#2C2227</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightMidBrush">#472B35</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightHighBrush">#E497A8</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeAccentBrush">#472B35</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightBrush">#472B35</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightForegroundBrush">#F3EAE5</SolidColorBrush>
+            </ResourceDictionary>
+
+            <!-- HighContrast Accessibility Theme (>= 7:1 WCAG AAA Contrast) -->
+            <ResourceDictionary x:Key="{x:Static local:App.HighContrastTheme}">
+              <SolidColorBrush x:Key="Paper">#000000</SolidColorBrush>
+              <SolidColorBrush x:Key="Sidebar">#0A0A0A</SolidColorBrush>
+              <SolidColorBrush x:Key="Card">#0D0D0D</SolidColorBrush>
+              <SolidColorBrush x:Key="UserBubble">#141414</SolidColorBrush>
+              <SolidColorBrush x:Key="Ink">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="InkSoft">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="SecondaryInk">#F0F0F0</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedReadableInk">#E6E6E6</SolidColorBrush>
+              <SolidColorBrush x:Key="MutedInk">#D6D6D6</SolidColorBrush>
+              <SolidColorBrush x:Key="OnPrimaryInk">#000000</SolidColorBrush>
+              <SolidColorBrush x:Key="AccentRose">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimarySurface">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryHover">#FFF176</SolidColorBrush>
+              <SolidColorBrush x:Key="PrimaryActive">#FFD600</SolidColorBrush>
+              <SolidColorBrush x:Key="FocusRing">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="Blossom">#2B2500</SolidColorBrush>
+              <SolidColorBrush x:Key="Blush">#1F1F1F</SolidColorBrush>
+              <SolidColorBrush x:Key="Rule">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="RuleStrong">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDot">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeSurface">#0F0F0F</SolidColorBrush>
+              <SolidColorBrush x:Key="CodeHeaderSurface">#1A1A1A</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessInk">#3FF23F</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBg">#061E09</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusSuccessBorder">#3FF23F</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningInk">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBg">#221D00</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusWarningBorder">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerInk">#FF8080</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBg">#24060A</SolidColorBrush>
+              <SolidColorBrush x:Key="StatusDangerBorder">#FF8080</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedBg">#061E09</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffAddedInk">#3FF23F</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedBg">#24060A</SolidColorBrush>
+              <SolidColorBrush x:Key="DiffRemovedInk">#FF8080</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbBrush">#BBFFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="ScrollThumbHoverBrush">#FFFFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="SegmentedActiveBorder" Color="#FFFFFF" />
+              <BoxShadows x:Key="ShadowSegmentedPill">0 0 0 0 #00000000</BoxShadows>
+
+              <SolidColorBrush x:Key="ThemeBackgroundBrush">#000000</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundBrush">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeForegroundLowBrush">#E6E6E6</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderLowBrush">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderMidBrush">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeBorderHighBrush">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlLowBrush">#0A0A0A</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidBrush">#0D0D0D</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlMidHighBrush">#1F1F1F</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighBrush">#FFFFFF</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlVeryHighBrush">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightLowBrush">#1F1F1F</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightMidBrush">#2B2500</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeControlHighlightHighBrush">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="ThemeAccentBrush">#2B2500</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightBrush">#FFFF00</SolidColorBrush>
+              <SolidColorBrush x:Key="HighlightForegroundBrush">#000000</SolidColorBrush>
+            </ResourceDictionary>
+          </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
   <Application.Styles>
     <SimpleTheme />
+
+    <!-- Global Window & Typography Defaults -->
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{DynamicResource Paper}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="FontFamily" Value="{DynamicResource SansFont}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="TextBlock.tabular">
+      <Setter Property="FontFeatures" Value="tnum" />
+    </Style>
+    <Style Selector="SelectableTextBlock.tabular">
+      <Setter Property="FontFeatures" Value="tnum" />
+    </Style>
+    <Style Selector="Button.tabular, Border.tabular">
+      <Setter Property="TextElement.FontFeatures" Value="tnum" />
+    </Style>
+
+    <!-- 1.5 px Stroked Vector Icon Template on Real PathIcon -->
+    <Style Selector="PathIcon.kittex-icon">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Viewbox Width="{TemplateBinding Width}"
+                   Height="{TemplateBinding Height}"
+                   Stretch="Uniform">
+            <Canvas Width="24" Height="24">
+              <Path Data="{TemplateBinding Data}"
+                    Stroke="{TemplateBinding Foreground}"
+                    StrokeThickness="1.5"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Fill="Transparent" />
+            </Canvas>
+          </Viewbox>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
+    <!-- Button Variants: primary, secondary, quiet, ghost, pill, segmented, danger, rail-item, icon-btn -->
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{DynamicResource Ink}" />
-      <Setter Property="Foreground" Value="{DynamicResource Paper}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Ink}" />
+      <Setter Property="Background" Value="{DynamicResource PrimarySurface}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryInk}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimarySurface}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="MinHeight" Value="34" />
-      <Setter Property="Padding" Value="14,7" />
-      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#674D56" />
-      <Setter Property="TextElement.Foreground" Value="{DynamicResource Paper}" />
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{DynamicResource AccentRose}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryInk}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="Button.quiet">
+    <Style Selector="Button.primary:not(:disabled):pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource PrimaryHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimaryHover}" />
+    </Style>
+    <Style Selector="Button.primary:not(:disabled):pressed /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource PrimaryActive}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActive}" />
+    </Style>
+
+    <Style Selector="Button.secondary">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="Padding" Value="12,6" />
+    </Style>
+
+    <Style Selector="Button.quiet, Button.ghost">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Ink}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="7,6" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
     </Style>
-    <Style Selector="Button.quiet:pointerover /template/ ContentPresenter">
+    <Style Selector="Button.quiet:not(:disabled):pointerover /template/ Border#PART_Border, Button.ghost:not(:disabled):pointerover /template/ Border#PART_Border">
       <Setter Property="Background" Value="{DynamicResource Blush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
-    <Style Selector="TextBox">
-      <Setter Property="CornerRadius" Value="6" />
+    <Style Selector="Button.quiet:not(:disabled):pressed /template/ Border#PART_Border, Button.ghost:not(:disabled):pressed /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource Blossom}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+    </Style>
+
+    <Style Selector="Button.pill">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
+      <Setter Property="Padding" Value="11,5" />
+      <Setter Property="MinHeight" Value="28" />
     </Style>
-    <Style Selector="ListBoxItem">
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="Padding" Value="8,9" />
-      <Setter Property="Margin" Value="0,1" />
+    <Style Selector="Button.pill.active">
+      <Setter Property="Background" Value="{DynamicResource Blossom}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+
+    <Style Selector="Button.segmented">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryInk}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.segmented /template/ Border#PART_FocusRing">
+      <Setter Property="CornerRadius" Value="999" />
+    </Style>
+    <Style Selector="Button.segmented:not(:disabled):pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    </Style>
+    <Style Selector="Button.segmented:not(:disabled):pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource Paper}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.segmented.active">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SegmentedActiveBorder}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.segmented.active /template/ Border#PART_Border, Button.segmented.active:not(:disabled):pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SegmentedActiveBorder}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowSegmentedPill}" />
+    </Style>
+
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="{DynamicResource StatusDangerBg}" />
+      <Setter Property="Foreground" Value="{DynamicResource StatusDangerInk}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusDangerBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.danger:not(:disabled):pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource Blossom}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusDangerInk}" />
+    </Style>
+
+    <Style Selector="Button.rail-item">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Button.rail-item:not(:disabled):pointerover /template/ Border#PART_Border">
       <Setter Property="Background" Value="{DynamicResource Blush}" />
-      <Setter Property="TextElement.Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.rail-item.active">
+      <Setter Property="Background" Value="{DynamicResource Blossom}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.rail-item.active:not(:disabled):pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource Blossom}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+    </Style>
+
+    <Style Selector="Button.icon-btn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryInk}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.icon-btn:not(:disabled):pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    </Style>
+    <Style Selector="Button.icon-btn:not(:disabled):pointerover /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource Blush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Button.markdown-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentRose}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="1,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
+
+    <!-- ComboBox Text Trimming -->
+    <Style Selector="ComboBox TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- Warm Kittex TextBox Chrome (preserves borderless Composer and password/context-menu behavior) -->
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontFamily" Value="{DynamicResource SansFont}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource Blossom}" />
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Ink}" />
+      <Setter Property="CaretBrush" Value="{DynamicResource Ink}" />
+      <Setter Property="PlaceholderForeground" Value="{DynamicResource MutedReadableInk}" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+    <Style Selector="TextBox:pointerover /template/ Border#border">
+      <Setter Property="BorderBrush" Value="{DynamicResource RuleStrong}" />
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#border">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusRing}" />
+    </Style>
+    <Style Selector="TextBox.borderless">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox:disabled">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+
+    <Style Selector="SelectableTextBlock">
+      <Setter Property="SelectionBrush" Value="{DynamicResource Blossom}" />
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Ink}" />
+    </Style>
+    <Style Selector="local|MarkdownMessagePresenter SelectableTextBlock">
+      <Setter Property="SelectionForegroundBrush" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
+    </Style>
+
+    <!-- Thin Modern Pill ScrollBar (Width="7", zero arrow buttons) -->
+    <Style Selector="ScrollBar:vertical">
+      <Setter Property="Width" Value="7" />
+      <Setter Property="MinWidth" Value="7" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ScrollBar:horizontal">
+      <Setter Property="Height" Value="7" />
+      <Setter Property="MinHeight" Value="7" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ScrollBar /template/ RepeatButton#PART_LineUpButton, ScrollBar /template/ RepeatButton#PART_LineDownButton">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Width" Value="0" />
+      <Setter Property="Height" Value="0" />
+    </Style>
+    <Style Selector="ScrollBar /template/ Thumb">
+      <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}"
+                  CornerRadius="999"
+                  Margin="1" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ScrollBar:pointerover /template/ Thumb">
+      <Setter Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}" />
+    </Style>
+
+    <!-- Badges, Dividers & Elevated Cards -->
+    <Style Selector="Separator">
+      <Setter Property="Background" Value="{DynamicResource Rule}" />
+      <Setter Property="Height" Value="1" />
+    </Style>
+
+    <Style Selector="ToolTip">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="FontSize" Value="11.5" />
+    </Style>
+
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+      <Setter Property="Background" Value="{DynamicResource Blush}" />
+      <Setter Property="Padding" Value="7,2" />
+    </Style>
+
+    <Style Selector="Border.badge-rose">
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentRose}" />
+      <Setter Property="Background" Value="{DynamicResource Blossom}" />
+      <Setter Property="Padding" Value="7,2" />
+    </Style>
+
+    <Style Selector="Border.surface-card">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowCard}" />
+    </Style>
+
+    <Style Selector="Border.floating-composer">
+      <Setter Property="Background" Value="{DynamicResource Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowComposer}" />
     </Style>
   </Application.Styles>
-  <Application.Resources>
-    <SolidColorBrush x:Key="Paper">#FFFCF8</SolidColorBrush>
-    <SolidColorBrush x:Key="Sidebar">#F8EEEA</SolidColorBrush>
-    <SolidColorBrush x:Key="Card">#FFFEFC</SolidColorBrush>
-    <SolidColorBrush x:Key="Ink">#49383E</SolidColorBrush>
-    <SolidColorBrush x:Key="SecondaryInk">#6E575F</SolidColorBrush>
-    <SolidColorBrush x:Key="Rule">#DFC9C7</SolidColorBrush>
-    <SolidColorBrush x:Key="Blossom">#F1C8CD</SolidColorBrush>
-    <SolidColorBrush x:Key="Blush">#F6DDE0</SolidColorBrush>
-    <SolidColorBrush x:Key="StatusDot">#735D51</SolidColorBrush>
-    <FontFamily x:Key="Wordmark">avares://Kittex/Assets#Instrument Serif</FontFamily>
-  </Application.Resources>
 </Application>

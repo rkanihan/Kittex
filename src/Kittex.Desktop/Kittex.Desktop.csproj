@@ -14,11 +14,103 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Kittex.Core/Kittex.Core.csproj" />
+    <ProjectReference Include="../Kittex.DocumentWorker/Kittex.DocumentWorker.csproj"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Kittex.PluginHost/Kittex.PluginHost.csproj"
+                      ReferenceOutputAssembly="false" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.0" />
-    <AvaloniaResource Include="Assets/InstrumentSerif-Regular.ttf;Assets/Kittex.ico" />
+    <AvaloniaResource Include="Assets/InstrumentSerif-Regular.ttf;Assets/Lora-Regular.ttf;Assets/Lora-Medium.ttf;Assets/Lora-SemiBold.ttf;Assets/Kittex.ico" />
     <None Update="Assets/OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../docs/development-plan.html;../../docs/development-checklist.html" Link="docs/%(Filename)%(Extension)"
+    <None Include="../../docs/development-plan.html;../../docs/development-checklist.html;../../docs/provider-verification-matrix.html" Link="docs/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Target Name="CopyDocumentWorkerToDesktopOutput" AfterTargets="Build">
+    <MSBuild Projects="../Kittex.DocumentWorker/Kittex.DocumentWorker.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained)"
+             Condition="'$(RuntimeIdentifier)' != ''" />
+    <PropertyGroup>
+      <_DocumentWorkerOutDir Condition="'$(RuntimeIdentifier)' != ''">../Kittex.DocumentWorker/bin/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/</_DocumentWorkerOutDir>
+      <_DocumentWorkerOutDir Condition="'$(RuntimeIdentifier)' == ''">../Kittex.DocumentWorker/bin/$(Configuration)/$(TargetFramework)/</_DocumentWorkerOutDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DocumentWorkerOutputs Include="$(_DocumentWorkerOutDir)Kittex.DocumentWorker.exe"
+                              Condition="Exists('$(_DocumentWorkerOutDir)Kittex.DocumentWorker.exe')" />
+      <_DocumentWorkerOutputs Include="$(_DocumentWorkerOutDir)Kittex.DocumentWorker.dll"
+                              Condition="Exists('$(_DocumentWorkerOutDir)Kittex.DocumentWorker.dll')" />
+      <_DocumentWorkerOutputs Include="$(_DocumentWorkerOutDir)Kittex.DocumentWorker.deps.json"
+                              Condition="Exists('$(_DocumentWorkerOutDir)Kittex.DocumentWorker.deps.json')" />
+      <_DocumentWorkerOutputs Include="$(_DocumentWorkerOutDir)Kittex.DocumentWorker.runtimeconfig.json"
+                              Condition="Exists('$(_DocumentWorkerOutDir)Kittex.DocumentWorker.runtimeconfig.json')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DocumentWorkerOutputs)"
+          DestinationFolder="$(TargetDir)"
+          OverwriteReadOnlyFiles="true" />
+  </Target>
+
+  <Target Name="CopyDocumentWorkerToDesktopPublish" AfterTargets="Publish">
+    <PropertyGroup>
+      <_DocumentWorkerPublishSourceDir Condition="'$(RuntimeIdentifier)' != ''">../Kittex.DocumentWorker/bin/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/</_DocumentWorkerPublishSourceDir>
+      <_DocumentWorkerPublishSourceDir Condition="'$(RuntimeIdentifier)' == ''">../Kittex.DocumentWorker/bin/$(Configuration)/$(TargetFramework)/</_DocumentWorkerPublishSourceDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DocumentWorkerPublishOutputs Include="$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.exe"
+                                     Condition="Exists('$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.exe')" />
+      <_DocumentWorkerPublishOutputs Include="$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.dll"
+                                     Condition="Exists('$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.dll')" />
+      <_DocumentWorkerPublishOutputs Include="$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.deps.json"
+                                     Condition="Exists('$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.deps.json')" />
+      <_DocumentWorkerPublishOutputs Include="$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.runtimeconfig.json"
+                                     Condition="Exists('$(_DocumentWorkerPublishSourceDir)Kittex.DocumentWorker.runtimeconfig.json')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DocumentWorkerPublishOutputs)"
+          DestinationFolder="$(PublishDir)"
+          OverwriteReadOnlyFiles="true" />
+  </Target>
+
+  <Target Name="CopyPluginHostToDesktopOutput" AfterTargets="Build">
+    <MSBuild Projects="../Kittex.PluginHost/Kittex.PluginHost.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained)"
+             Condition="'$(RuntimeIdentifier)' != ''" />
+    <PropertyGroup>
+      <_PluginHostOutDir Condition="'$(RuntimeIdentifier)' != ''">../Kittex.PluginHost/bin/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/</_PluginHostOutDir>
+      <_PluginHostOutDir Condition="'$(RuntimeIdentifier)' == ''">../Kittex.PluginHost/bin/$(Configuration)/$(TargetFramework)/</_PluginHostOutDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PluginHostOutputs Include="$(_PluginHostOutDir)Kittex.PluginHost.exe"
+                          Condition="Exists('$(_PluginHostOutDir)Kittex.PluginHost.exe')" />
+      <_PluginHostOutputs Include="$(_PluginHostOutDir)Kittex.PluginHost.dll"
+                          Condition="Exists('$(_PluginHostOutDir)Kittex.PluginHost.dll')" />
+      <_PluginHostOutputs Include="$(_PluginHostOutDir)Kittex.PluginHost.deps.json"
+                          Condition="Exists('$(_PluginHostOutDir)Kittex.PluginHost.deps.json')" />
+      <_PluginHostOutputs Include="$(_PluginHostOutDir)Kittex.PluginHost.runtimeconfig.json"
+                          Condition="Exists('$(_PluginHostOutDir)Kittex.PluginHost.runtimeconfig.json')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PluginHostOutputs)"
+          DestinationFolder="$(TargetDir)"
+          OverwriteReadOnlyFiles="true" />
+  </Target>
+
+  <Target Name="CopyPluginHostToDesktopPublish" AfterTargets="Publish">
+    <PropertyGroup>
+      <_PluginHostPublishSourceDir Condition="'$(RuntimeIdentifier)' != ''">../Kittex.PluginHost/bin/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/</_PluginHostPublishSourceDir>
+      <_PluginHostPublishSourceDir Condition="'$(RuntimeIdentifier)' == ''">../Kittex.PluginHost/bin/$(Configuration)/$(TargetFramework)/</_PluginHostPublishSourceDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PluginHostPublishOutputs Include="$(_PluginHostPublishSourceDir)Kittex.PluginHost.exe"
+                                 Condition="Exists('$(_PluginHostPublishSourceDir)Kittex.PluginHost.exe')" />
+      <_PluginHostPublishOutputs Include="$(_PluginHostPublishSourceDir)Kittex.PluginHost.dll"
+                                 Condition="Exists('$(_PluginHostPublishSourceDir)Kittex.PluginHost.dll')" />
+      <_PluginHostPublishOutputs Include="$(_PluginHostPublishSourceDir)Kittex.PluginHost.deps.json"
+                                 Condition="Exists('$(_PluginHostPublishSourceDir)Kittex.PluginHost.deps.json')" />
+      <_PluginHostPublishOutputs Include="$(_PluginHostPublishSourceDir)Kittex.PluginHost.runtimeconfig.json"
+                                 Condition="Exists('$(_PluginHostPublishSourceDir)Kittex.PluginHost.runtimeconfig.json')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PluginHostPublishOutputs)"
+          DestinationFolder="$(PublishDir)"
+          OverwriteReadOnlyFiles="true" />
+  </Target>
 </Project>

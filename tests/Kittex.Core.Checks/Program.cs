@@ -1,14 +1,116 @@
 using Kittex.Core;
 using Microsoft.Data.Sqlite;
 
+string? suiteFilter = null;
+for (int i = 0; i < args.Length; i++)
+{
+    if (string.Equals(args[i], "--filter", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+    {
+        suiteFilter = args[++i];
+    }
+}
+
+bool MatchesFilter(string suiteName) =>
+    string.IsNullOrWhiteSpace(suiteFilter) ||
+    suiteName.Contains(suiteFilter, StringComparison.OrdinalIgnoreCase);
+
+int executedSuites = 0;
 var connection = new ChatConnection("test-offline", "Offline test", "scripted");
-CheckHistory(connection);
-AccountStorageChecks.Run();
-await CheckScriptedProviderAsync(connection);
-await OpenAiChecks.RunAsync();
-await ProviderNetworkFixtures.RunAsync();
-await MultiProviderChecks.RunAsync();
-Console.WriteLine("Kittex chat core checks passed.");
+
+if (MatchesFilter("M9") ||
+    MatchesFilter("M9VisualAndMarkdown") ||
+    (suiteFilter is not null && suiteFilter.StartsWith("M9Visual:", StringComparison.OrdinalIgnoreCase)))
+{
+    await M9VisualAndMarkdownChecks.RunAsync(suiteFilter);
+    executedSuites++;
+}
+if (MatchesFilter("M9") ||
+    MatchesFilter("M9Performance") ||
+    (suiteFilter is not null && suiteFilter.StartsWith("M9Performance:", StringComparison.OrdinalIgnoreCase)))
+{
+    await M9PerformanceAndA11yChecks.RunAsync(suiteFilter);
+    executedSuites++;
+}
+if (MatchesFilter("History"))
+{
+    CheckHistory(connection);
+    executedSuites++;
+}
+if (MatchesFilter("AccountStorage"))
+{
+    AccountStorageChecks.Run();
+    executedSuites++;
+}
+if (MatchesFilter("ScriptedProvider"))
+{
+    await CheckScriptedProviderAsync(connection);
+    executedSuites++;
+}
+if (MatchesFilter("OpenAi"))
+{
+    await OpenAiChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("ProviderNetwork"))
+{
+    await ProviderNetworkFixtures.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("MultiProvider"))
+{
+    await MultiProviderChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("SubscriptionAndProvider"))
+{
+    await SubscriptionAndProviderChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("WorkspaceLibraryMemory"))
+{
+    await WorkspaceLibraryMemoryChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("WorkMode"))
+{
+    await WorkModeChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("M5Substrate"))
+{
+    await M5SubstrateChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("AgenticWork"))
+{
+    await AgenticWorkChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("M6") || MatchesFilter("M6Artifact"))
+{
+    await M6ArtifactChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("M7") || MatchesFilter("M7Connector"))
+{
+    await M7ConnectorChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("M8") || MatchesFilter("M8Automation"))
+{
+    await M8AutomationChecks.RunAsync();
+    executedSuites++;
+}
+if (MatchesFilter("DesktopAndChecklist"))
+{
+    await DesktopAndChecklistChecks.RunAsync();
+    executedSuites++;
+}
+
+Require(executedSuites > 0, $"Zero Kittex.Core.Checks suites matched --filter '{suiteFilter}'.");
+Console.WriteLine(string.IsNullOrWhiteSpace(suiteFilter)
+    ? "Kittex chat core checks passed."
+    : $"Kittex chat core checks passed (filter='{suiteFilter}', suites={executedSuites}).");
 
 static void CheckHistory(ChatConnection connection)
 {

@@ -1,0 +1,4 @@
+Service,Region,LatencyP95Ms,AvailabilityPct,Notes
+DocumentWorker,"us-east, primary",14.2,99.98,"Isolated NDJSON worker, Job Object enabled"
+IngestionPipeline,"eu-west, secondary",18.6,99.95,"Supports DOCX, XLSX, PPTX, PDF"
+PreviewRenderer,ap-northeast,11.4,99.99,"Deterministic RGBA PNG rasterizer"

@@ -110,8 +110,137 @@ public static class AttachmentListBuilder
         items.IsEmpty ? AttachmentList.Empty : new AttachmentList(items.ToArray());
 }
 
-public sealed record ChatConnection(string Id, string DisplayName, string Model, string Provider = "local",
-    long CredentialRevision = 0, string? WorkspaceId = null);
+public enum ConnectionAccessKind
+{
+    NativeChat,
+    SubscriptionSession,
+    ExternalHandoff
+}
+
+public enum BillingProfileKind
+{
+    WorkApi,
+    PersonalSubscription,
+    PersonalApi,
+    LocalEndpoint
+}
+
+public enum SessionLifecycleState
+{
+    Active,
+    SignedOut,
+    Cancelled,
+    Expired,
+    Revoked,
+    QuotaExhausted
+}
+
+public enum ThinkingEffort
+{
+    Default = 0,
+    Off = 1,
+    Low = 2,
+    Medium = 3,
+    High = 4,
+    ExtraHigh = 5
+}
+
+public sealed record ConnectionModelCatalogRecord(
+    string ConnectionId,
+    string Provider,
+    IReadOnlyList<string> Models,
+    long FetchedUtc);
+
+public static class ThinkingEffortFormatters
+{
+    public static string FormatWireValue(ThinkingEffort effort) => effort switch
+    {
+        ThinkingEffort.Default => "default",
+        ThinkingEffort.Off => "off",
+        ThinkingEffort.Low => "low",
+        ThinkingEffort.Medium => "medium",
+        ThinkingEffort.High => "high",
+        ThinkingEffort.ExtraHigh => "extra_high",
+        _ => "default"
+    };
+
+    public static bool TryParseWireValue(string? raw, out ThinkingEffort effort)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            effort = ThinkingEffort.Default;
+            return false;
+        }
+
+        switch (raw.Trim().ToLowerInvariant())
+        {
+            case "default" or "auto":
+                effort = ThinkingEffort.Default;
+                return true;
+            case "off" or "none" or "disabled":
+                effort = ThinkingEffort.Off;
+                return true;
+            case "low" or "minimal":
+                effort = ThinkingEffort.Low;
+                return true;
+            case "medium" or "med":
+                effort = ThinkingEffort.Medium;
+                return true;
+            case "high":
+                effort = ThinkingEffort.High;
+                return true;
+            case "extra_high" or "extra-high" or "extrahigh" or "xhigh" or "max" or "extra high":
+                effort = ThinkingEffort.ExtraHigh;
+                return true;
+            default:
+                effort = ThinkingEffort.Default;
+                return false;
+        }
+    }
+
+    public static ThinkingEffort ParseWireValue(string? raw) =>
+        TryParseWireValue(raw, out var effort) ? effort : ThinkingEffort.Default;
+
+    public static string FormatDisplayLabel(ThinkingEffort effort, string? provider = null) => effort switch
+    {
+        ThinkingEffort.Default => "Auto",
+        ThinkingEffort.Off => "Off",
+        ThinkingEffort.Low => "Low",
+        ThinkingEffort.Medium => "Medium",
+        ThinkingEffort.High => "High",
+        ThinkingEffort.ExtraHigh =>
+            string.Equals(provider, "anthropic", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(provider, "gemini", StringComparison.OrdinalIgnoreCase)
+                ? "Max"
+                : "Extra High",
+        _ => "Auto"
+    };
+}
+
+public sealed record EndpointCapabilities(
+    bool Text = true,
+    bool Streaming = true,
+    bool Vision = false,
+    bool Attachments = false,
+    bool Tools = false,
+    bool Citations = false,
+    bool Audio = false);
+
+public sealed record ChatConnection(
+    string Id,
+    string DisplayName,
+    string Model,
+    string Provider = "local",
+    long CredentialRevision = 0,
+    string? WorkspaceId = null,
+    ConnectionAccessKind AccessKind = ConnectionAccessKind.NativeChat,
+    BillingProfileKind BillingKind = BillingProfileKind.WorkApi,
+    string? EndpointOrigin = null,
+    string? EndpointBaseUrl = null,
+    SessionLifecycleState LifecycleState = SessionLifecycleState.Active,
+    EndpointCapabilities? Capabilities = null,
+    string? AccountTier = null,
+    ThinkingEffort ThinkingEffort = ThinkingEffort.Default);
 
 public sealed record ChatTurn(string Id, string Role, string Text, string ConnectionId, string Model, string Status,
     string Provider = "local", string ConnectionName = "", long CredentialRevision = 0, TokenUsage? Usage = null,
@@ -121,7 +250,11 @@ public sealed record ChatThread(string Id, string Title, string Draft);
 
 public sealed record TokenUsage(long? InputTokens, long? OutputTokens);
 
-public sealed record StreamEvent(string Delta, TokenUsage? Usage = null);
+public sealed record ChatToolDefinition(string Name, string Description, string ParametersJsonSchema);
+
+public sealed record ChatToolCall(string Id, string Name, string ArgumentsJson, int Index = 0);
+
+public sealed record StreamEvent(string Delta, TokenUsage? Usage = null, ChatToolCall? ToolCall = null);
 
 public interface IChatProvider
 {

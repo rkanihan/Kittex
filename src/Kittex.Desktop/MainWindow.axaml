@@ -3,118 +3,1793 @@
         xmlns:local="using:Kittex.Desktop"
         x:Class="Kittex.Desktop.MainWindow"
         Title="Kittex" Icon="/Assets/Kittex.ico"
-        Width="1100" Height="746" MinWidth="700" MinHeight="490"
+        Width="1220" Height="780" MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}">
-  <Grid ColumnDefinitions="244,*">
-    <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
-      <Grid Margin="19,16,19,14" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
-        <TextBlock Text="Kittex" FontFamily="{DynamicResource Wordmark}" FontSize="51" Margin="3,0,0,14" />
-        <Button x:Name="NewThreadButton" Grid.Row="1" Classes="primary" HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Center" Click="NewThread">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <PathIcon Width="13" Height="13" Data="M6,0 H7 V6 H13 V7 H7 V13 H6 V7 H0 V6 H6 Z" />
-            <TextBlock Text="New conversation" />
-          </StackPanel>
-        </Button>
-        <TextBox x:Name="SearchInput" Grid.Row="2" Margin="0,15,0,0"
-                 PlaceholderText="Search conversations" MaxLength="300" AutomationProperties.Name="Search conversations"
-                 TextChanged="SearchChanged" />
-        <TextBlock Grid.Row="3" Text="Conversations" FontWeight="SemiBold" FontSize="12"
-                   Foreground="{DynamicResource SecondaryInk}" Margin="3,22,0,8" />
-        <Grid Grid.Row="4">
-          <ListBox x:Name="ThreadList" Background="Transparent" Padding="0" SelectionChanged="ThreadSelectionChanged"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Conversations" />
-          <TextBlock x:Name="NoThreads" IsVisible="False" Margin="3,5,3,0" IsHitTestVisible="False"
-                     TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" FontSize="12" />
+  <Grid x:Name="RootLayoutGrid" ColumnDefinitions="264,*,0,0">
+    <Border x:Name="LeftSidebarBorder" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
+      <Grid Margin="16,16,16,12" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto" Margin="4,0,2,12">
+          <TextBlock Text="Kittex" FontFamily="{DynamicResource Wordmark}" FontSize="30" FontWeight="SemiBold" LineHeight="36"
+                     Foreground="{DynamicResource Ink}" VerticalAlignment="Center" />
+          <local:BlossomSprigAccent Grid.Column="1" Variant="InlineOrnament" ArtVariant="WordmarkFlourish"
+                                    VerticalAlignment="Center" Opacity="0.82" />
         </Grid>
-        <StackPanel Grid.Row="5" Spacing="3" Margin="0,10,0,0">
-          <Separator Background="{DynamicResource Rule}" Margin="0,0,0,3" />
-          <Button x:Name="ConnectionButton" Classes="quiet" Content="Connections…" Click="OpenSettings" />
-          <Button Classes="quiet" Content="Development plan ↗" Click="OpenPlan" />
-          <Button x:Name="DiagnosticButton" Classes="quiet" Content="Export diagnostics…" Click="ExportDiagnostics" />
+
+        <StackPanel Grid.Row="1" Spacing="5" Margin="0,0,0,10">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3">
+            <TextBlock Text="Project" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SecondaryInk}"
+                       VerticalAlignment="Center" Margin="4,0,0,0" />
+            <Button x:Name="NewProjectButton" Grid.Column="1" Classes="quiet" Content="+ New" FontSize="11.5"
+                    MinHeight="24" Padding="7,2" Click="CreateProjectClicked" AutomationProperties.Name="Create project" />
+            <Button x:Name="EditProjectButton" Grid.Column="2" Classes="quiet" Content="Edit" FontSize="11.5"
+                    MinHeight="24" Padding="7,2" Click="EditProjectClicked" IsEnabled="False" AutomationProperties.Name="Edit project" />
+          </Grid>
+          <ComboBox x:Name="ProjectPicker" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Project workspace" SelectionChanged="ProjectSelectionChanged" />
+        </StackPanel>
+
+        <Button x:Name="NewThreadButton" Grid.Row="2" Classes="primary" HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center" MinHeight="34" Padding="12,6"
+                local:KittexIcons.Icon="{x:Static local:KittexIcons.Plus}"
+                Content="New conversation" Click="NewThread"
+                ToolTip.Tip="New conversation (Ctrl+N)"
+                AutomationProperties.Name="New conversation" />
+
+        <CheckBox x:Name="PrivateThreadToggle" Grid.Row="3" Margin="4,8,0,0" FontSize="12"
+                  Content="Private thread (explicit context)"
+                  AutomationProperties.Name="Private thread"
+                  Click="PrivateThreadToggled" />
+
+        <TextBox x:Name="SearchInput" Grid.Row="4" Margin="0,10,0,0"
+                 PlaceholderText="Search conversations…" MaxLength="300"
+                 ToolTip.Tip="Search conversations (Ctrl+F)"
+                 AutomationProperties.Name="Search conversations"
+                 TextChanged="SearchChanged" />
+
+        <TextBlock x:Name="ThreadListHeading" Grid.Row="5" Text="Conversations" FontWeight="SemiBold" FontSize="11.5"
+                   Foreground="{DynamicResource SecondaryInk}" Margin="4,14,0,5" />
+
+        <Grid Grid.Row="6">
+          <ListBox x:Name="ThreadList" Background="Transparent" BorderThickness="0" Padding="0"
+                   SelectionChanged="ThreadSelectionChanged"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   AutomationProperties.Name="Conversations" />
+          <TextBlock x:Name="NoThreads" IsVisible="False" Margin="6,8,6,0" IsHitTestVisible="False"
+                     TextWrapping="Wrap" Foreground="{DynamicResource MutedReadableInk}" FontSize="12" />
+        </Grid>
+
+        <StackPanel Grid.Row="7" Spacing="1" Margin="0,4,0,0">
+          <local:BlossomSprigAccent x:Name="SidebarDividerCatAccent" ArtVariant="SidebarDividerCat"
+                                    Height="24" HorizontalAlignment="Stretch" Margin="2,0,2,4" />
+          <Button x:Name="WorkspaceToggleButton" Classes="rail-item"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Inspector}"
+                  Content="Workspace inspector" Click="ToggleWorkspaceInspectorClicked" />
+          <Button x:Name="MemoryButton" Classes="rail-item"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Brain}"
+                  Content="Memories…" Click="OpenMemoriesClicked" />
+          <Button x:Name="ConnectionButton" Classes="rail-item"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Key}"
+                  Content="Connections…" Click="OpenSettings" />
+          <Button x:Name="ConnectorsButton" Classes="rail-item"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Plug}"
+                  Content="Connectors &amp; MCP…" Click="OpenConnectorsClicked"
+                  AutomationProperties.Name="Connectors, plugins and MCP" />
+          <Button x:Name="VisualModeRailButton" Classes="rail-item"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Sun}"
+                  Content="Visual mode: Light"
+                  ToolTip.Tip="Switch visual mode (Light, Warm, or Dark)"
+                  AutomationProperties.Name="Visual mode selector">
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedLeft" Opened="VisualModeFlyoutOpened">
+                <StackPanel MinWidth="232" Spacing="3" Margin="2">
+                  <TextBlock Text="Visual mode" FontSize="11" FontWeight="SemiBold"
+                             Foreground="{DynamicResource MutedReadableInk}" Margin="8,3,8,2" />
+                  <Button x:Name="RailLightModeOptionButton" Classes="rail-item active"
+                          local:KittexIcons.Icon="{x:Static local:KittexIcons.Sun}"
+                          Content="Light · Warm paper"
+                          ToolTip.Tip="Signature warm paper and plum ink"
+                          AutomationProperties.Name="Light visual mode"
+                          Click="SelectLightVisualModeClicked" />
+                  <Button x:Name="RailWarmModeOptionButton" Classes="rail-item"
+                          local:KittexIcons.Icon="{x:Static local:KittexIcons.WarmGlow}"
+                          Content="Warm · Tinted low glare"
+                          ToolTip.Tip="Soft tinted light colors comfortable in a dark room"
+                          AutomationProperties.Name="Warm visual mode"
+                          Click="SelectWarmVisualModeClicked" />
+                  <Button x:Name="RailDarkModeOptionButton" Classes="rail-item"
+                          local:KittexIcons.Icon="{x:Static local:KittexIcons.Moon}"
+                          Content="Dark · Nocturnal plum"
+                          ToolTip.Tip="Deep plum surfaces and warm cream ink"
+                          AutomationProperties.Name="Dark visual mode"
+                          Click="SelectDarkVisualModeClicked" />
+                  <local:BlossomSprigAccent Variant="Corner" ArtVariant="TwinSakuraBuds" HorizontalAlignment="Right" Margin="0,1,2,0" Opacity="0.72" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button x:Name="DevelopmentPlanButton" Classes="rail-item"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.BookOpen}"
+                  Content="Development plan ↗" Click="OpenPlan" />
+          <Button x:Name="DiagnosticButton" Classes="rail-item"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Diagnostics}"
+                  Content="Export diagnostics…" Click="ExportDiagnostics" />
         </StackPanel>
       </Grid>
     </Border>
 
     <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
-      <Border Padding="25,16" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
-        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="11">
-          <TextBlock x:Name="ThreadHeading" Text="Conversations" FontSize="27" FontFamily="{DynamicResource Wordmark}"
-                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
-            <Button x:Name="RenameButton" Classes="quiet" Content="Rename" Click="RenameThread" IsVisible="False" />
-            <Button x:Name="DeleteButton" Classes="quiet" Content="Delete" Click="DeleteThread" IsVisible="False" />
+      <Border Padding="16,10" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Background="{DynamicResource Paper}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center" Margin="0,0,4,0">
+            <Button x:Name="TasksPopoverButton" Classes="pill tabular"
+                    local:KittexIcons.Icon="{x:Static local:KittexIcons.Spark}"
+                    Content="Tasks" FontSize="12" Padding="10,4"
+                    IsVisible="False" VerticalAlignment="Center"
+                    AutomationProperties.Name="Work tasks switcher"
+                    ToolTip.Tip="View running and past Work tasks">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" Opened="TasksPopoverFlyoutOpened">
+                  <Border MinWidth="330" MaxWidth="450" Padding="4,3">
+                    <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel x:Name="TasksPopoverListPanel" Spacing="5"
+                                  AutomationProperties.Name="Work tasks list" />
+                    </ScrollViewer>
+                  </Border>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <TextBlock x:Name="ThreadHeading" Grid.Column="1" Text="Conversations" FontSize="18.5" FontWeight="Medium" LineHeight="25"
+                       FontFamily="{DynamicResource DisplayFont}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+            <Border x:Name="PrivateThreadBadge" Grid.Column="2" Classes="badge rose" IsVisible="False" VerticalAlignment="Center">
+              <TextBlock Text="Private · explicit context only" FontSize="11" Foreground="{DynamicResource AccentRose}" FontWeight="SemiBold" />
+            </Border>
+          </Grid>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <Border x:Name="ModeSwitcherBorder" Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}"
+                    BorderThickness="1" CornerRadius="{DynamicResource RadiusPill}" Padding="3" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="ChatModeButton" Classes="segmented active" Content="Chat" FontSize="12" Padding="12,4"
+                        Click="ChatModeButtonClicked" AutomationProperties.Name="Chat mode"
+                        ToolTip.Tip="Switch to Chat mode (Ctrl+Shift+W)" />
+                <Button x:Name="WorkModeButton" Classes="segmented" Content="Work" FontSize="12" Padding="12,4"
+                        Click="WorkModeButtonClicked" AutomationProperties.Name="Work mode"
+                        ToolTip.Tip="Switch to Work mode (Ctrl+Shift+W)" />
+              </StackPanel>
+            </Border>
+
+            <Button x:Name="VisualModeHeaderButton" Classes="icon-btn"
+                    local:KittexIcons.Icon="{x:Static local:KittexIcons.Sun}"
+                    ToolTip.Tip="Visual mode: Light (Light · Warm · Dark)"
+                    AutomationProperties.Name="Visual mode">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight" Opened="VisualModeFlyoutOpened">
+                  <StackPanel MinWidth="236" Spacing="3" Margin="2">
+                    <TextBlock Text="Visual mode" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource MutedReadableInk}" Margin="8,3,8,2" />
+                    <Button x:Name="HeaderLightModeOptionButton" Classes="rail-item active"
+                            local:KittexIcons.Icon="{x:Static local:KittexIcons.Sun}"
+                            Content="Light · Warm paper"
+                            ToolTip.Tip="Signature warm paper and plum ink"
+                            AutomationProperties.Name="Light visual mode"
+                            Click="SelectLightVisualModeClicked" />
+                    <Button x:Name="HeaderWarmModeOptionButton" Classes="rail-item"
+                            local:KittexIcons.Icon="{x:Static local:KittexIcons.WarmGlow}"
+                            Content="Warm · Tinted low glare"
+                            ToolTip.Tip="Soft tinted light colors comfortable in a dark room"
+                            AutomationProperties.Name="Warm visual mode"
+                            Click="SelectWarmVisualModeClicked" />
+                    <Button x:Name="HeaderDarkModeOptionButton" Classes="rail-item"
+                            local:KittexIcons.Icon="{x:Static local:KittexIcons.Moon}"
+                            Content="Dark · Nocturnal plum"
+                            ToolTip.Tip="Deep plum surfaces and warm cream ink"
+                            AutomationProperties.Name="Dark visual mode"
+                            Click="SelectDarkVisualModeClicked" />
+                    <local:BlossomSprigAccent Variant="Corner" ArtVariant="TwinSakuraBuds" HorizontalAlignment="Right" Margin="0,1,2,0" Opacity="0.72" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+
+            <Button x:Name="WorkspaceHeaderButton" Classes="pill" Padding="9,4"
+                    local:KittexIcons.Icon="{x:Static local:KittexIcons.PanelRight}"
+                    Content="Inspector" Click="ToggleWorkspaceInspectorClicked"
+                    ToolTip.Tip="Toggle Workspace Inspector (Ctrl+Shift+E)"
+                    AutomationProperties.Name="Toggle Workspace Inspector" />
+
+            <Button x:Name="ThreadOverflowButton" Classes="icon-btn" Content="⋯" FontSize="16" FontWeight="SemiBold"
+                    ToolTip.Tip="Conversation actions"
+                    AutomationProperties.Name="Conversation actions">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel MinWidth="196" Spacing="2" Margin="2">
+                    <Button x:Name="RenameButton" Classes="rail-item"
+                            local:KittexIcons.Icon="{x:Static local:KittexIcons.Edit}"
+                            Content="Rename" Click="RenameThread" />
+                    <Button x:Name="ExportDiagnosticsMenuButton" Classes="rail-item"
+                            local:KittexIcons.Icon="{x:Static local:KittexIcons.Diagnostics}"
+                            Content="Export diagnostics…" Click="ExportDiagnostics" />
+                    <Border Height="1" Background="{DynamicResource Rule}" Margin="4,3" />
+                    <Button x:Name="DeleteButton" Classes="rail-item danger"
+                            local:KittexIcons.Icon="{x:Static local:KittexIcons.Trash}"
+                            Content="Delete" Click="DeleteThread" />
+                    <local:BlossomSprigAccent Variant="Corner" ArtVariant="RosehipCluster" HorizontalAlignment="Right" Margin="0,2,2,0" Opacity="0.72" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
           </StackPanel>
-          <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,*" Margin="0,7,0,0" ColumnSpacing="8" MaxWidth="570"
-                HorizontalAlignment="Left">
-            <ComboBox x:Name="ConnectionPicker" AutomationProperties.Name="Chat billing account"
-                      MaxWidth="282" MinWidth="126" SelectionChanged="ConnectionChanged" />
-            <ComboBox x:Name="ModelPicker" Grid.Column="1" AutomationProperties.Name="Chat model"
-                      MaxWidth="282" MinWidth="120" IsVisible="False" SelectionChanged="ModelChanged" />
-          </Grid>
-          <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" Margin="0,6,0,0" ColumnSpacing="7">
-            <Ellipse Width="7" Height="7" Fill="{DynamicResource StatusDot}" VerticalAlignment="Center" />
-            <TextBlock x:Name="ConnectionState" Grid.Column="1" FontSize="12" Foreground="{DynamicResource SecondaryInk}"
-                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-          </Grid>
         </Grid>
       </Border>
 
+      <local:AmbientPetalDriftLayer x:Name="CenterFallingPetalsLayer" Grid.Row="1" Grid.RowSpan="2" />
+
       <Panel Grid.Row="1" ClipToBounds="True">
+        <local:BlossomSprigAccent x:Name="CenterLeftMarginVine" ArtVariant="MarginClimbingVineLeft"
+                                  Width="34" Height="220" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                  Margin="8,0,0,24" />
+        <local:BlossomSprigAccent x:Name="CenterRightMarginVine" ArtVariant="MarginTrailingVineRight"
+                                  Width="34" Height="210" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                  Margin="0,18,8,0" />
+
         <ScrollViewer x:Name="Transcript" IsVisible="False" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Conversation transcript">
-          <StackPanel x:Name="MessageCards" Margin="25,21,25,18" MaxWidth="746" Spacing="14" />
+                      HorizontalScrollBarVisibility="Disabled" ScrollChanged="TranscriptScrollChanged"
+                      AutomationProperties.Name="Conversation transcript">
+          <local:VirtualizedStreamPanel x:Name="MessageCards" MaxContentWidth="760" StreamPadding="24,20,24,18" ItemSpacing="14" />
         </ScrollViewer>
+
         <ScrollViewer x:Name="Welcome" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="25,18,25,20" MaxWidth="602" VerticalAlignment="Center" Spacing="8">
-            <Viewbox Width="177" Height="132" IsHitTestVisible="False">
+          <StackPanel Margin="28,22,28,24" MaxWidth="580" VerticalAlignment="Center" Spacing="10">
+            <Viewbox Width="172" Height="101" IsHitTestVisible="False" HorizontalAlignment="Center">
               <local:SleepingKitten />
             </Viewbox>
             <TextBlock Text="Start a conversation" TextWrapping="Wrap" TextAlignment="Center"
-                       FontFamily="{DynamicResource Wordmark}" FontSize="40" />
-            <TextBlock Text="Try the local demo offline, or add an OpenAI or Anthropic API account."
-                       TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" />
+                       FontFamily="{DynamicResource DisplayFont}" FontSize="32" FontWeight="Medium" LineHeight="40" />
+            <TextBlock Text="Try the local demo offline, connect an API or subscription route, or open a project workspace."
+                       TextAlignment="Center" TextWrapping="Wrap" FontSize="13.5" LineHeight="20"
+                       Foreground="{DynamicResource SecondaryInk}" MaxWidth="470" />
           </StackPanel>
         </ScrollViewer>
+
+        <Grid x:Name="WorkSurfaceRoot" IsVisible="False" RowDefinitions="Auto,*">
+          <StackPanel x:Name="WorkTopBannersPanel" MaxWidth="760" HorizontalAlignment="Stretch"
+                      Margin="24,14,24,0" Spacing="8">
+            <Border x:Name="WorkNoProjectBanner" IsVisible="False" Background="{DynamicResource Blush}"
+                    BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="13,10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock x:Name="WorkNoProjectLabel"
+                           Text="Select or create a project with a granted workspace folder to plan Work steps, inspect scoped files, review diffs, and run bounded local commands."
+                           FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="WorkConfigureProjectButton" Grid.Column="1" Classes="primary" Content="Configure project…"
+                        FontSize="12" MinHeight="30" Padding="11,5" VerticalAlignment="Center"
+                        Click="WorkConfigureProjectClicked" AutomationProperties.Name="Configure project for Work mode" />
+              </Grid>
+            </Border>
+
+            <Border x:Name="WorkPlanApprovalBanner" IsVisible="False" Background="{DynamicResource Blush}"
+                    BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="12,9">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Text="Plan ready for review — approve to execute proposed workspace edits and commands."
+                           FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentRose}"
+                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="ApprovePlanBannerButton" Grid.Column="1" Classes="primary"
+                        Content="Approve plan &amp; continue" FontSize="12" MinHeight="28" Padding="10,4"
+                        IsVisible="False" VerticalAlignment="Center"
+                        Click="ApprovePlanBannerClicked" AutomationProperties.Name="Approve plan and continue execution" />
+              </Grid>
+            </Border>
+
+            <Border x:Name="WorkPendingGrantBanner" IsVisible="False" Background="{DynamicResource Blush}"
+                    BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="12,9">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Permission required for workspace action" FontWeight="SemiBold" FontSize="12"
+                           Foreground="{DynamicResource AccentRose}" />
+                <SelectableTextBlock x:Name="WorkPendingGrantDetails" FontSize="12" TextWrapping="Wrap" />
+                <WrapPanel Orientation="Horizontal">
+                  <Button x:Name="GrantAllowOnceButton" Classes="primary" Content="Allow once" FontSize="12"
+                          MinHeight="28" Padding="11,4" Margin="0,0,6,0"
+                          Click="GrantAllowOnceClicked" AutomationProperties.Name="Allow once for this operation" />
+                  <Button x:Name="GrantAllowProjectButton" Classes="secondary" Content="Allow in project" FontSize="12"
+                          Margin="0,0,6,0" Click="GrantAllowProjectClicked" AutomationProperties.Name="Allow in project scope" />
+                  <Button x:Name="GrantDenyButton" Classes="quiet" Content="Deny" FontSize="12"
+                          Click="GrantDenyClicked" AutomationProperties.Name="Deny permission" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <StackPanel x:Name="WorkApprovalsPanel" IsVisible="False" Spacing="6" />
+
+            <Border x:Name="WorkStreamEmptyBanner" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}"
+                    BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="16,14">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Unified Work conversation stream" FontWeight="SemiBold" FontSize="13" />
+                  <TextBlock x:Name="WorkStreamEmptyLabel" FontSize="12.5" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
+                             Text="Describe what to build, fix, or review in the composer below. Reference project files with @relative/path, choose an autonomy policy (Plan first, Ask before edits and commands, or Auto within project scope), and inspect Preview, Files, Changes, or Activity in the resizable dock." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top" HorizontalAlignment="Right">
+                  <local:BlossomSprigAccent Variant="Corner" ArtVariant="WelcomeWeepingBough" Width="76" Height="28" />
+                  <local:BlossomSprigAccent ArtVariant="FloatingSakuraPetals" Width="72" Height="22" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <ScrollViewer x:Name="WorkScrollViewer" Grid.Row="1" IsVisible="False" VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled" ScrollChanged="WorkScrollViewerScrollChanged"
+                        AutomationProperties.Name="Work surface">
+            <local:VirtualizedStreamPanel x:Name="WorkStreamItemsPanel" MaxContentWidth="760" StreamPadding="24,10,24,20" ItemSpacing="10"
+                                          AutomationProperties.Name="Unified work conversation stream" />
+          </ScrollViewer>
+        </Grid>
       </Panel>
 
-      <Border Grid.Row="2" Padding="25,0,25,15">
-        <StackPanel MaxWidth="746" Spacing="7">
+      <Border Grid.Row="2" Padding="16,4,16,16">
+        <StackPanel MaxWidth="760" Spacing="7">
+          <Border x:Name="MentionAutocompletePopup" IsVisible="False" Background="{DynamicResource Card}"
+                  BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}"
+                  BoxShadow="{DynamicResource ShadowCard}" Padding="9,7">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Insert scoped @file mention (Tab or Enter to insert · Esc to dismiss)"
+                         FontSize="11.5" Foreground="{DynamicResource SecondaryInk}" />
+              <ListBox x:Name="MentionSuggestionsList" MaxHeight="145" Background="{DynamicResource Paper}"
+                       BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="6"
+                       DoubleTapped="MentionSuggestionDoubleTapped"
+                       AutomationProperties.Name="Project file mention suggestions" />
+            </StackPanel>
+          </Border>
+
           <Border x:Name="ContextPreviewPanel" IsVisible="False" Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}"
-                  BorderThickness="1" CornerRadius="7" Padding="11,7">
-            <SelectableTextBlock x:Name="ContextPreview" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                  BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="11,6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <SelectableTextBlock x:Name="ContextPreview" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+              <Button x:Name="ContextPreviewDismissButton" Grid.Column="1" Classes="quiet" Content="×" FontSize="14"
+                      Padding="6,1" MinHeight="0" VerticalAlignment="Center"
+                      Click="ContextPreviewDismissClicked" AutomationProperties.Name="Dismiss context notice" />
+            </Grid>
           </Border>
-          <Border x:Name="NoticePanel" IsVisible="False" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}"
-                  BorderThickness="1" CornerRadius="7" Padding="11,7">
-            <SelectableTextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+
+          <Border x:Name="ElevatedAccessBanner" IsVisible="False" Background="{DynamicResource Blossom}"
+                  BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="12,8"
+                  AutomationProperties.Name="Elevated host access warning" AutomationProperties.LiveSetting="Polite">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <Border Classes="badge rose" VerticalAlignment="Center">
+                <TextBlock Text="Elevated access" FontSize="11" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentRose}" />
+              </Border>
+              <SelectableTextBlock x:Name="ElevatedAccessBannerLabel" Grid.Column="1"
+                                   Text="Full host folder access is active. Protected OS and credential stores remain blocked."
+                                   FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button x:Name="ReturnToScopedGrantsButton" Grid.Column="2" Classes="secondary"
+                      Content="Return to scoped grants" FontSize="12" FontWeight="SemiBold"
+                      MinHeight="28" Padding="10,4" VerticalAlignment="Center"
+                      Click="ReturnToScopedGrantsClicked"
+                      AutomationProperties.Name="Return to scoped grants" />
+            </Grid>
           </Border>
-          <Border BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="11" Background="{DynamicResource Card}">
-            <Grid RowDefinitions="Auto,*,Auto">
-              <WrapPanel x:Name="DraftAttachmentsPanel" IsVisible="False" Margin="11,9,11,0" />
-              <TextBox x:Name="Composer" Grid.Row="1" Margin="7,6,7,1" MinHeight="61" MaxHeight="155" AcceptsReturn="True"
-                       TextWrapping="Wrap" PlaceholderText="Write a message…" BorderThickness="0" Background="Transparent"
-                       AutomationProperties.Name="Message" TextChanged="DraftChanged" />
-              <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="11,2,8,8" ColumnSpacing="9">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button x:Name="AttachButton" Classes="quiet" Content="Attach…" Click="AttachFiles"
-                          AutomationProperties.Name="Attach file or image" />
-                  <Button x:Name="RegenerateButton" Classes="quiet" Content="Regenerate reply" Click="Regenerate"
-                          IsVisible="False" />
+
+          <Border x:Name="ActiveControlBanner" IsVisible="False" Background="{DynamicResource Blush}"
+                  BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="12,8"
+                  AutomationProperties.Name="Active automation control bar" AutomationProperties.LiveSetting="Polite">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <SelectableTextBlock x:Name="ActiveControlStatusLabel"
+                                   Text="● Controlling: Browser session"
+                                   FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentRose}"
+                                   TextWrapping="Wrap" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="ActiveControlOpenPreviewButton" Classes="quiet" Content="Preview"
+                        FontSize="12" MinHeight="28" Padding="9,4" Margin="0,0,5,0"
+                        Click="ActiveControlOpenPreviewClicked"
+                        AutomationProperties.Name="Open active automation in Preview" />
+                <Button x:Name="ActiveControlFocusWindowButton" Classes="secondary" Content="Focus window ↗"
+                        FontSize="12" MinHeight="28" Padding="10,4" Margin="0,0,5,0" IsVisible="False"
+                        Click="AutomationFocusWindowClicked"
+                        AutomationProperties.Name="Bring live browser or target window to front" />
+                <Button x:Name="TakeOverAutomationButton" Classes="secondary" Content="Take over in Browser ↗"
+                        FontSize="12" FontWeight="SemiBold" MinHeight="28" Padding="10,4" Margin="0,0,5,0"
+                        Click="TakeOverAutomationClicked"
+                        AutomationProperties.Name="Take over or continue automation" />
+                <Button x:Name="EmergencyStopAutomationButton" Classes="accent" Content="Stop · Esc"
+                        FontSize="12" MinHeight="28" Padding="11,4"
+                        Click="EmergencyStopAutomationClicked"
+                        ToolTip.Tip="Stop active automation immediately (Esc / Ctrl+Shift+Backspace)"
+                        AutomationProperties.Name="Stop active automation" />
+              </WrapPanel>
+            </Grid>
+          </Border>
+
+          <Border x:Name="VoiceInlineDisclosureCard" IsVisible="False" Background="{DynamicResource Card}"
+                  BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}"
+                  BoxShadow="{DynamicResource ShadowCard}" Padding="13,10"
+                  AutomationProperties.Name="Voice dictation options and privacy disclosure">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <TextBlock Text="Voice dictation" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                  <Border Classes="badge" VerticalAlignment="Center">
+                    <TextBlock Text="Ctrl+Shift+M · Editable draft" FontSize="11" Foreground="{DynamicResource SecondaryInk}" />
+                  </Border>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7">
-                  <Button x:Name="StopButton" Classes="primary" Content="Stop" Click="Stop"
-                          IsVisible="False" ToolTip.Tip="Esc" />
-                  <Button x:Name="SendButton" Classes="primary" Content="Send" Click="Send"
-                          ToolTip.Tip="Ctrl+Enter" />
+                <Button x:Name="VoiceInlineDismissButton" Grid.Column="2" Classes="quiet" Content="×" FontSize="14"
+                        Padding="6,1" MinHeight="0" VerticalAlignment="Center"
+                        Click="VoiceInlineDismissClicked" AutomationProperties.Name="Close voice dictation card" />
+              </Grid>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Microphone" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryInk}" />
+                  <ComboBox x:Name="VoiceInlineMicPicker" HorizontalAlignment="Stretch" FontSize="12"
+                            SelectionChanged="VoiceInlineMicSelectionChanged"
+                            AutomationProperties.Name="Inline microphone device" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3">
+                  <TextBlock Text="Transcription route" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryInk}" />
+                  <ComboBox x:Name="VoiceInlineModePicker" HorizontalAlignment="Stretch" FontSize="12"
+                            SelectionChanged="VoiceInlineModeSelectionChanged"
+                            AutomationProperties.Name="Inline voice transcription mode" />
+                </StackPanel>
+              </Grid>
+              <Border Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}"
+                      BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,7">
+                <StackPanel Spacing="5">
+                  <SelectableTextBlock x:Name="VoiceInlineDisclosureLabel" FontSize="11.5"
+                                       Foreground="{DynamicResource Ink}" TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <CheckBox x:Name="VoiceInlineAckCheckBox" Content="Acknowledge transcription privacy disclosure"
+                              FontSize="12" VerticalAlignment="Center"
+                              Click="VoiceInlineAckClicked"
+                              AutomationProperties.Name="Acknowledge inline voice disclosure" />
+                    <Button x:Name="VoiceInlineStartButton" Grid.Column="1" Classes="primary"
+                            Content="Acknowledge &amp; dictate" FontSize="12" MinHeight="28" Padding="12,4"
+                            Click="VoiceInlineStartClicked"
+                            AutomationProperties.Name="Acknowledge disclosure and start dictation" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="NoticePanel" IsVisible="False" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}"
+                  BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="11,7"
+                  AutomationProperties.LiveSetting="Polite">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <SelectableTextBlock x:Name="Notice" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   FontSize="12.5" AutomationProperties.LiveSetting="Polite" />
+              <Button x:Name="NoticeDismissButton" Grid.Column="1" Classes="quiet" Content="×" FontSize="14"
+                      Padding="6,1" MinHeight="0" VerticalAlignment="Center"
+                      Click="NoticeDismissClicked" AutomationProperties.Name="Dismiss notice" />
+            </Grid>
+          </Border>
+
+          <Border x:Name="ComposerCardBorder" Classes="floating-composer"
+                  BorderBrush="{DynamicResource Rule}" BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusLg}" Background="{DynamicResource Card}"
+                  BoxShadow="{DynamicResource ShadowComposer}">
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+              <WrapPanel x:Name="SelectedAssetsPanel" IsVisible="False" Margin="12,9,12,0" />
+              <WrapPanel x:Name="DraftAttachmentsPanel" Grid.Row="1" IsVisible="False" Margin="12,7,12,0" />
+              <TextBox x:Name="Composer" Grid.Row="2" Classes="borderless"
+                       Margin="8,6,8,2" MinHeight="58" MaxHeight="156" AcceptsReturn="True"
+                       TextWrapping="Wrap" PlaceholderText="Write a message or @mention project files…"
+                       BorderThickness="0" Background="Transparent"
+                       AutomationProperties.Name="Message" TextChanged="DraftChanged" />
+              <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="10,2,10,9" ColumnSpacing="8">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button x:Name="ComposerPlusButton" Classes="pill"
+                          Content="+" FontSize="13" FontWeight="SemiBold"
+                          Padding="9,4" MinHeight="30" Margin="0,0,5,0"
+                          AutomationProperties.Name="Add files and context"
+                          ToolTip.Tip="Upload files, add project or Shared Library items, @mention files, or inspect context">
+                    <Button.Flyout>
+                      <Flyout Placement="TopEdgeAlignedLeft">
+                        <StackPanel x:Name="ComposerPlusMenuPanel" MinWidth="256" Spacing="2" Margin="2">
+                          <Button x:Name="PlusUploadFilesButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.ArrowUp}"
+                                  Content="Upload files or images…"
+                                  Click="PlusUploadFilesClicked" AutomationProperties.Name="Upload files or images" />
+                          <Button x:Name="PlusProjectLibraryButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Folder}"
+                                  Content="Add from project or Shared Library…"
+                                  Click="PlusProjectLibraryClicked" AutomationProperties.Name="Add from project or Shared Library" />
+                          <Button x:Name="PlusConnectorResourcesButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Plug}"
+                                  Content="Add from connectors &amp; MCP…"
+                                  Click="PlusConnectorResourcesClicked"
+                                  AutomationProperties.Name="Add cited resource or prompt from connectors and MCP" />
+                          <Button x:Name="PlusMentionFileButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.AtSign}"
+                                  Content="Mention project file (@)…"
+                                  Click="PlusMentionFileClicked" AutomationProperties.Name="Mention project file" />
+                          <Border Height="1" Background="{DynamicResource Rule}" Margin="4,3" />
+                          <CheckBox x:Name="PlusPersonalMemoryToggle" Content="Include personal memory" FontSize="12"
+                                    Margin="8,3" Click="PersonalMemoryToggleClicked"
+                                    AutomationProperties.Name="Include personal memory" />
+                          <Button x:Name="PlusOutboundPreviewButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Search}"
+                                  Content="Inspect outbound request…"
+                                  Click="PlusOutboundPreviewClicked" AutomationProperties.Name="Inspect outbound request" />
+                          <Button x:Name="PlusManageConnectorsButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Sliders}"
+                                  Content="Connectors, plugins &amp; MCP…"
+                                  Click="PlusManageConnectorsClicked"
+                                  AutomationProperties.Name="Manage connectors, plugins and MCP" />
+                          <Border Height="1" Background="{DynamicResource Rule}" Margin="4,3" />
+                          <Button x:Name="PlusBrowserSessionButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Globe}"
+                                  Content="Browser session…"
+                                  Click="PlusBrowserSessionClicked"
+                                  AutomationProperties.Name="Open agentic browser session" />
+                          <Button x:Name="PlusHostAccessButton" Classes="rail-item"
+                                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Shield}"
+                                  Content="Host folders &amp; permissions…"
+                                  Click="PlusHostAccessClicked"
+                                  AutomationProperties.Name="Manage host folder and desktop permissions" />
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+
+                  <ComboBox x:Name="WorkPolicyPicker" IsVisible="False" MinWidth="165" MaxWidth="225" Margin="0,0,5,0"
+                            SelectionChanged="WorkPolicyPickerSelectionChanged"
+                            AutomationProperties.Name="Work execution policy" />
+
+                  <Button x:Name="ComposerModelButton" Classes="pill" Content="Local demo · Scripted ▾" FontSize="12"
+                          Padding="10,4" MinHeight="30" Margin="0,0,5,0"
+                          AutomationProperties.Name="Select model">
+                    <Button.Flyout>
+                      <Flyout Placement="TopEdgeAlignedLeft" Opened="ComposerModelFlyoutOpened">
+                        <StackPanel Width="364" Spacing="7" Margin="4,3">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <SelectableTextBlock x:Name="ComposerRouteStatusLabel" FontSize="11.5"
+                                                 Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
+                                                 VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                            <Button x:Name="ComposerRefreshModelsButton" Grid.Column="1" Classes="quiet"
+                                    Content="↻ Refresh models" FontSize="11" Padding="7,3" MinHeight="26"
+                                    Click="ComposerRefreshModelsClicked" AutomationProperties.Name="Refresh model catalog" />
+                          </Grid>
+                          <Border Height="1" Background="{DynamicResource Rule}" />
+                          <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="ComposerModelMenuPanel" Spacing="4"
+                                        AutomationProperties.Name="Available models by connection" />
+                          </ScrollViewer>
+                          <Border Height="1" Background="{DynamicResource Rule}" />
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                            <TextBox x:Name="ComposerCustomModelInput" PlaceholderText="Custom model ID…"
+                                     FontSize="12" MaxLength="200" KeyDown="ComposerCustomModelInputKeyDown"
+                                     AutomationProperties.Name="Custom model ID" />
+                            <Button x:Name="ComposerApplyCustomModelButton" Grid.Column="1" Classes="secondary"
+                                    Content="Use model" FontSize="12" Padding="9,4" MinHeight="28"
+                                    Click="ComposerApplyCustomModelClicked" AutomationProperties.Name="Apply custom model ID" />
+                          </Grid>
+                          <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="ComposerManageConnectionsButton" Classes="quiet" Content="Manage connections…"
+                                    FontSize="12" Padding="7,4" Click="ComposerManageConnectionsClicked" />
+                            <Button x:Name="ClientStatusButton" Classes="quiet" Content="Check client / Handoff…"
+                                    FontSize="12" Padding="7,4" IsVisible="False" Click="ComposerClientStatusClicked" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+
+                  <Button x:Name="ComposerThinkingButton" Classes="pill" Content="Thinking: Auto ▾" FontSize="12"
+                          Padding="10,4" MinHeight="30" Margin="0,0,5,0" IsVisible="False"
+                          AutomationProperties.Name="Select thinking effort">
+                    <Button.Flyout>
+                      <Flyout Placement="TopEdgeAlignedLeft">
+                        <StackPanel x:Name="ComposerThinkingMenuPanel" MinWidth="188" Spacing="2" Margin="2"
+                                    AutomationProperties.Name="Thinking effort options" />
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                </WrapPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Border x:Name="ComposerVoicePillBorder" Background="{DynamicResource Sidebar}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusPill}"
+                          Padding="1" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                      <Button x:Name="ComposerMicButton" Classes="ghost" Padding="8,4" MinHeight="28"
+                              Click="ComposerMicClicked"
+                              AutomationProperties.Name="Voice dictation"
+                              ToolTip.Tip="Dictate message (Ctrl+Shift+M)">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                          <PathIcon x:Name="ComposerMicIcon" Width="13" Height="13"
+                                    Data="M6.5,1 C5.4,1 4.5,1.9 4.5,3 V6.5 C4.5,7.6 5.4,8.5 6.5,8.5 C7.6,8.5 8.5,7.6 8.5,6.5 V3 C8.5,1.9 7.6,1 6.5,1 Z M2.5,6 H3.6 C3.6,7.6 4.9,8.9 6.5,8.9 C8.1,8.9 9.4,7.6 9.4,6 H10.5 C10.5,8 9,9.7 7.1,10 V12 H9 V13 H4 V12 H5.9 V10 C4,9.7 2.5,8 2.5,6 Z" />
+                          <TextBlock x:Name="ComposerMicStateLabel" Text="● Listening…" FontSize="11"
+                                     FontWeight="SemiBold" Foreground="{DynamicResource AccentRose}"
+                                     IsVisible="False" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Border Width="1" Margin="0,4" Background="{DynamicResource Rule}" />
+                      <Button x:Name="ComposerMicOptionsButton" Classes="ghost" Content="▾" FontSize="11"
+                              Padding="6,4" MinHeight="28"
+                              AutomationProperties.Name="Voice input options"
+                              ToolTip.Tip="Microphone &amp; transcription privacy options">
+                        <Button.Flyout>
+                          <Flyout Placement="TopEdgeAlignedRight" Opened="VoiceOptionsFlyoutOpened">
+                            <StackPanel Width="336" Spacing="8" Margin="5,4">
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <TextBlock Text="Voice dictation" FontWeight="SemiBold" FontSize="13"
+                                           VerticalAlignment="Center" />
+                                <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center">
+                                  <TextBlock Text="Ctrl+Shift+M" FontSize="11" Foreground="{DynamicResource SecondaryInk}" />
+                                </Border>
+                              </Grid>
+                              <StackPanel Spacing="3">
+                                <TextBlock Text="Microphone" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource SecondaryInk}" />
+                                <ComboBox x:Name="VoiceMicDevicePicker" HorizontalAlignment="Stretch" FontSize="12"
+                                          SelectionChanged="VoiceMicDeviceSelectionChanged"
+                                          AutomationProperties.Name="Microphone device" />
+                              </StackPanel>
+                              <StackPanel Spacing="3">
+                                <TextBlock Text="Transcription route" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource SecondaryInk}" />
+                                <ComboBox x:Name="VoiceModePicker" HorizontalAlignment="Stretch" FontSize="12"
+                                          SelectionChanged="VoiceModeSelectionChanged"
+                                          AutomationProperties.Name="Voice transcription mode" />
+                              </StackPanel>
+                              <Border x:Name="VoiceDisclosureCard" Background="{DynamicResource Blush}"
+                                      BorderBrush="{DynamicResource Rule}" BorderThickness="1"
+                                      CornerRadius="{DynamicResource RadiusSm}" Padding="10,8">
+                                <StackPanel Spacing="5">
+                                  <SelectableTextBlock x:Name="VoiceDisclosureLabel" FontSize="11.5"
+                                                       Foreground="{DynamicResource Ink}" TextWrapping="Wrap"
+                                                       AutomationProperties.Name="Voice privacy disclosure" />
+                                  <CheckBox x:Name="VoiceDisclosureAckCheckBox"
+                                            Content="Acknowledge transcription privacy disclosure" FontSize="12"
+                                            Click="VoiceDisclosureAckClicked"
+                                            AutomationProperties.Name="Acknowledge voice transcription disclosure" />
+                                </StackPanel>
+                              </Border>
+                              <Border x:Name="VoiceListeningStatusBanner" IsVisible="False"
+                                      Background="{DynamicResource Blossom}" BorderBrush="{DynamicResource AccentRose}"
+                                      BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="9,6">
+                                <TextBlock x:Name="VoiceListeningStatusLabel"
+                                           Text="● Listening… click mic or press Esc to finish"
+                                           FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentRose}" TextWrapping="Wrap" />
+                              </Border>
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="Inserts editable draft (never auto-sent)." FontSize="11"
+                                           Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                                <Button x:Name="VoiceStartDictationFlyoutButton" Grid.Column="1" Classes="primary"
+                                        Content="Dictate" FontSize="12" MinHeight="28" Padding="12,4"
+                                        Click="VoiceFlyoutDictateClicked"
+                                        AutomationProperties.Name="Start or stop voice dictation" />
+                              </Grid>
+                            </StackPanel>
+                          </Flyout>
+                        </Button.Flyout>
+                      </Button>
+                    </StackPanel>
+                  </Border>
+
+                  <Button x:Name="StopButton" Classes="accent"
+                          local:KittexIcons.Icon="{x:Static local:KittexIcons.StopSquare}"
+                          Content="Stop" MinHeight="30" Padding="12,5" Click="Stop"
+                          IsVisible="False" ToolTip.Tip="Stop generation (Esc)" />
+                  <Button x:Name="SendButton" Classes="primary"
+                          local:KittexIcons.Icon="{x:Static local:KittexIcons.SendArrow}"
+                          Content="Send" MinHeight="30" Padding="13,5" Click="Send"
+                          ToolTip.Tip="Send message (Ctrl+Enter)" />
                 </StackPanel>
               </Grid>
             </Grid>
           </Border>
-          <TextBlock Text="Ctrl+Enter to send · Esc to stop" FontSize="11" HorizontalAlignment="Right"
-                     Foreground="{DynamicResource SecondaryInk}" />
         </StackPanel>
       </Border>
     </Grid>
+
+    <Border x:Name="InspectorSplitter" Grid.Column="2" Width="6" Background="Transparent"
+            Cursor="SizeWestEast" Focusable="True" IsVisible="False"
+            ToolTip.Tip="Drag or press Left/Right arrow keys to resize Workspace Inspector"
+            AutomationProperties.Name="Resize workspace details pane">
+      <Grid HorizontalAlignment="Center" VerticalAlignment="Stretch">
+        <Border Width="1" Background="{DynamicResource Rule}" HorizontalAlignment="Center" VerticalAlignment="Stretch" />
+        <Border Width="4" Height="36" CornerRadius="2" Background="{DynamicResource RuleStrong}"
+                HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8" />
+      </Grid>
+    </Border>
+
+    <Border x:Name="WorkspaceInspectorPane" Grid.Column="3" HorizontalAlignment="Stretch" IsVisible="False"
+            Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}" BorderThickness="1,0,0,0">
+      <Grid Margin="14,13,14,12" RowDefinitions="Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,8">
+          <StackPanel Spacing="1">
+            <TextBlock Text="Workspace inspector" FontWeight="SemiBold" FontSize="14" />
+            <TextBlock x:Name="InspectorProjectLabel" FontSize="12" Foreground="{DynamicResource SecondaryInk}"
+                       TextTrimming="CharacterEllipsis" Text="Select or create a project" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="icon-btn" Content="×" FontSize="15"
+                  Click="ToggleWorkspaceInspectorClicked" AutomationProperties.Name="Close workspace inspector" />
+        </Grid>
+
+        <Border x:Name="InspectorNoProjectBanner" Grid.Row="1" IsVisible="False" Margin="0,0,0,8"
+                Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}" BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusSm}" Padding="10,7">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="Select a project in the top-left picker, or create one to organize files &amp; shared library items."
+                       FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" />
+            <Button x:Name="InspectorCreateProjectButton" Grid.Column="1" Classes="primary" Content="+ Project"
+                    FontSize="11" MinHeight="26" Padding="9,3" VerticalAlignment="Center" Click="CreateProjectClicked" />
+          </Grid>
+        </Border>
+
+        <TabControl x:Name="InspectorTabs" Grid.Row="2" Padding="0,2,0,0" SelectedIndex="1"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                    SelectionChanged="InspectorTabSelectionChanged">
+          <TabItem x:Name="InspectorPreviewTab" Header="Preview" Tag="preview">
+            <Grid Margin="0,6,0,0">
+              <Grid x:Name="DocPreviewHostGrid" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+                <Border x:Name="DocPreviewToolbar" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                  <StackPanel Spacing="5">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Classes="quiet" Content="▾" FontSize="11" Padding="5,2" MinHeight="24" Margin="0,0,5,0"
+                                ToolTip.Tip="Switch open artifact">
+                          <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                              <StackPanel Width="320" Spacing="5" Margin="4,3">
+                                <TextBlock Text="Versioned artifacts" FontWeight="SemiBold" FontSize="11"
+                                           Foreground="{DynamicResource SecondaryInk}" />
+                                <ComboBox x:Name="DocPreviewArtifactPicker" HorizontalAlignment="Stretch"
+                                          PlaceholderText="Select a versioned artifact…"
+                                          SelectionChanged="DocPreviewArtifactPickerSelectionChanged"
+                                          AutomationProperties.Name="Document Preview artifact selector" />
+                              </StackPanel>
+                            </Flyout>
+                          </Button.Flyout>
+                        </Button>
+                        <SelectableTextBlock x:Name="DocPreviewTitleLabel" Text="No document open" FontWeight="SemiBold"
+                                             FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0" TextWrapping="NoWrap"
+                                             TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                        <Border Classes="badge rose" Margin="0,0,4,0" VerticalAlignment="Center">
+                          <TextBlock x:Name="DocPreviewFormatBadgeLabel" Text="—" FontSize="11" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource AccentRose}" />
+                        </Border>
+                        <Border Classes="badge" VerticalAlignment="Center">
+                          <TextBlock x:Name="DocPreviewProvenanceLabel" Text="No source selected" FontSize="11"
+                                     Foreground="{DynamicResource SecondaryInk}" />
+                        </Border>
+                      </WrapPanel>
+                      <ComboBox x:Name="DocPreviewRevisionPicker" Grid.Column="1" MinWidth="105" MaxWidth="185"
+                                PlaceholderText="v1" FontSize="11"
+                                SelectionChanged="DocPreviewRevisionPickerSelectionChanged"
+                                AutomationProperties.Name="Document Preview revision selector" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="DocPreviewEditToggleButton" Classes="quiet" Content="Edit" FontSize="11"
+                                Padding="8,3" MinHeight="26" Margin="0,0,3,0" Click="DocPreviewEditToggleClicked"
+                                AutomationProperties.Name="Toggle in-place edit drawer" />
+                        <Button x:Name="DocPreviewCommentToggleButton" Classes="quiet" Content="Comment" FontSize="11"
+                                Padding="8,3" MinHeight="26" Margin="0,0,3,0" Click="DocPreviewCommentToggleClicked"
+                                AutomationProperties.Name="Toggle anchored comments drawer" />
+                        <Button x:Name="DocPreviewCompareToggleButton" Classes="quiet" Content="Compare" FontSize="11"
+                                Padding="8,3" MinHeight="26" Margin="0,0,3,0" Click="DocPreviewCompareToggleClicked"
+                                AutomationProperties.Name="Compare artifact revisions before export" />
+                        <Button x:Name="DocPreviewAskAiToggleButton" Classes="quiet" Content="Ask AI" FontSize="11"
+                                Padding="8,3" MinHeight="26" Click="DocPreviewAskAiToggleClicked"
+                                AutomationProperties.Name="Toggle Ask AI revision drawer" />
+                      </WrapPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Button x:Name="DocPreviewSwitchToAutomationButton" Classes="secondary" Content="Automation view"
+                                FontSize="11" MinHeight="26" Padding="8,3" IsVisible="False"
+                                Click="DocPreviewSwitchToAutomationClicked"
+                                AutomationProperties.Name="Switch Preview to browser or desktop automation" />
+                        <Button x:Name="DocPreviewWriteBackButton" Classes="secondary" Content="Write back…"
+                                FontSize="11" MinHeight="26" Padding="9,3" IsVisible="False"
+                                Click="DocPreviewWriteBackClicked"
+                                AutomationProperties.Name="Write back revision to cloud connector" />
+                        <Button x:Name="DocPreviewExportButton" Classes="primary" Content="Export…"
+                                FontSize="11" MinHeight="26" Padding="10,3" Click="DocPreviewExportClicked"
+                                AutomationProperties.Name="Export current artifact revision" />
+                      </StackPanel>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <Border x:Name="DocPreviewUnsupportedBanner" Grid.Row="1" IsVisible="False" Background="{DynamicResource Blush}"
+                        BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,7">
+                  <SelectableTextBlock x:Name="DocPreviewUnsupportedLabel" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentRose}" TextWrapping="Wrap" />
+                </Border>
+
+                <Grid x:Name="DocPreviewViewportHost" Grid.Row="2">
+                  <Border x:Name="DocPreviewEmptyBanner" IsVisible="True" Background="{DynamicResource Card}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="16,14"
+                          VerticalAlignment="Top">
+                    <StackPanel Spacing="8">
+                      <local:BlossomSprigAccent ArtVariant="InspectorPeekingKitten" HorizontalAlignment="Center" />
+                      <TextBlock FontSize="12.5" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" TextAlignment="Center"
+                                 Text="Open an inline conversation artifact card, turn attachment, project file, or Shared Library item to inspect, edit, comment, compare revisions, and export at full scale." />
+                      <local:BlossomSprigAccent ArtVariant="FloatingSakuraPetals" HorizontalAlignment="Center" Width="116" Height="32" />
+                    </StackPanel>
+                  </Border>
+
+                  <Border x:Name="DocPreviewDocxPanel" IsVisible="False" Background="{DynamicResource Paper}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="12,10">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel x:Name="DocPreviewDocxBlocksPanel" Spacing="6"
+                                  AutomationProperties.Name="Styled DOCX paragraphs and tables" />
+                    </ScrollViewer>
+                  </Border>
+
+                  <Grid x:Name="DocPreviewXlsxPanel" IsVisible="False" RowDefinitions="Auto,*,Auto" RowSpacing="5">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                      <TextBlock Text="Sheet" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                      <ComboBox x:Name="DocPreviewXlsxSheetPicker" Grid.Column="1" HorizontalAlignment="Stretch"
+                                SelectionChanged="DocPreviewXlsxSheetPickerSelectionChanged"
+                                AutomationProperties.Name="XLSX worksheet selector" />
+                      <SelectableTextBlock x:Name="DocPreviewXlsxCachedValueLabel" Grid.Column="2" FontSize="11"
+                                           Foreground="{DynamicResource SecondaryInk}" VerticalAlignment="Center"
+                                           MaxWidth="210" TextWrapping="NoWrap" />
+                    </Grid>
+                    <Border Grid.Row="1" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="6">
+                      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="DocPreviewXlsxGridPanel" Spacing="2"
+                                    AutomationProperties.Name="XLSX worksheet cell grid" />
+                      </ScrollViewer>
+                    </Border>
+                    <ScrollViewer Grid.Row="2" MaxHeight="135" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel x:Name="DocPreviewXlsxChartsPanel" Spacing="5"
+                                  AutomationProperties.Name="XLSX embedded charts summary" />
+                    </ScrollViewer>
+                  </Grid>
+
+                  <Grid x:Name="DocPreviewPptxPanel" IsVisible="False" RowDefinitions="Auto,*" RowSpacing="5">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+                      <Button x:Name="DocPreviewPptxPrevButton" Classes="quiet" Content="◀ Prev" FontSize="11"
+                              Padding="8,3" Click="DocPreviewPptxPrevClicked" AutomationProperties.Name="Previous slide" />
+                      <ComboBox x:Name="DocPreviewPptxSlidePicker" Grid.Column="1" HorizontalAlignment="Stretch"
+                                SelectionChanged="DocPreviewPptxSlidePickerSelectionChanged"
+                                AutomationProperties.Name="PPTX slide selector" />
+                      <Button x:Name="DocPreviewPptxNextButton" Classes="quiet" Content="Next ▶" FontSize="11"
+                              Padding="8,3" Click="DocPreviewPptxNextClicked" AutomationProperties.Name="Next slide" />
+                    </Grid>
+                    <Border Grid.Row="1" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="8">
+                      <Viewbox Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                        <Canvas x:Name="DocPreviewPptxCanvas" Width="480" Height="270" Background="#FFFCF8"
+                                ClipToBounds="True" AutomationProperties.Name="PPTX visual slide stage" />
+                      </Viewbox>
+                    </Border>
+                  </Grid>
+
+                  <Grid x:Name="DocPreviewPdfPanel" IsVisible="False" RowDefinitions="Auto,*,Auto" RowSpacing="5">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
+                      <Button x:Name="DocPreviewPdfPrevButton" Classes="quiet" Content="◀" FontSize="11"
+                              Padding="7,3" Click="DocPreviewPdfPrevClicked" AutomationProperties.Name="Previous PDF page" />
+                      <ComboBox x:Name="DocPreviewPdfPagePicker" Grid.Column="1" HorizontalAlignment="Stretch"
+                                SelectionChanged="DocPreviewPdfPagePickerSelectionChanged"
+                                AutomationProperties.Name="PDF page selector" />
+                      <Button x:Name="DocPreviewPdfNextButton" Classes="quiet" Content="▶" FontSize="11"
+                              Padding="7,3" Click="DocPreviewPdfNextClicked" AutomationProperties.Name="Next PDF page" />
+                      <WrapPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="DocPreviewFitWidthButton" Classes="quiet" Content="Fit W" FontSize="11"
+                                Padding="6,3" MinHeight="25" Click="DocPreviewFitWidthClicked"
+                                AutomationProperties.Name="Fit PDF page to width" ToolTip.Tip="Fit page width" />
+                        <Button x:Name="DocPreviewFitPageButton" Classes="quiet" Content="Fit P" FontSize="11"
+                                Padding="6,3" MinHeight="25" Click="DocPreviewFitPageClicked"
+                                AutomationProperties.Name="Fit whole PDF page" ToolTip.Tip="Fit whole page" />
+                        <Button x:Name="DocPreviewZoomOutButton" Classes="quiet" Content="−" FontSize="12"
+                                Padding="6,2" MinHeight="25" Click="DocPreviewZoomOutClicked"
+                                AutomationProperties.Name="Zoom out PDF" />
+                        <TextBlock x:Name="DocPreviewZoomLabel" Classes="tabular" Text="100%" FontSize="11" VerticalAlignment="Center"
+                                   Margin="4,0" Foreground="{DynamicResource SecondaryInk}" />
+                        <Button x:Name="DocPreviewZoomInButton" Classes="quiet" Content="+" FontSize="12"
+                                Padding="6,2" MinHeight="25" Click="DocPreviewZoomInClicked"
+                                AutomationProperties.Name="Zoom in PDF" />
+                        <Button x:Name="DocPreviewPdfTextToggleButton" Classes="quiet" Content="Text" FontSize="11"
+                                Padding="6,3" MinHeight="25" Margin="2,0,0,0" Click="DocPreviewPdfTextToggleClicked"
+                                AutomationProperties.Name="Toggle extracted PDF text" />
+                      </WrapPanel>
+                    </Grid>
+                    <Border Grid.Row="1" Background="#F3ECE9" BorderBrush="{DynamicResource Rule}"
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="4">
+                      <ScrollViewer x:Name="DocPreviewPdfScrollViewer"
+                                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <Grid HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                          <local:PdfVectorPageControl x:Name="DocPreviewPdfVectorCanvas" IsVisible="False"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Top" />
+                          <Image x:Name="DocPreviewPdfPageImage" IsVisible="False" Stretch="Uniform"
+                                 HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                                 AutomationProperties.Name="Rendered PDF page preview image" />
+                        </Grid>
+                      </ScrollViewer>
+                    </Border>
+                    <TextBox x:Name="DocPreviewPdfPageTextViewer" Grid.Row="2" IsVisible="False" IsReadOnly="True"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="130" FontSize="11"
+                             Background="{DynamicResource Paper}"
+                             AutomationProperties.Name="Extracted PDF page text" />
+                  </Grid>
+
+                  <Grid x:Name="DocPreviewTextPanel" IsVisible="False" RowDefinitions="Auto,*" RowSpacing="5">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                      <TextBlock Text="Document view" FontWeight="SemiBold" FontSize="11"
+                                 Foreground="{DynamicResource SecondaryInk}" VerticalAlignment="Center" />
+                      <Button x:Name="DocPreviewTextRenderedModeButton" Grid.Column="1" Classes="quiet"
+                              Content="Rendered" FontSize="11" Padding="8,3"
+                              Click="DocPreviewTextRenderedModeClicked"
+                              AutomationProperties.Name="Rendered preview mode" />
+                      <Button x:Name="DocPreviewTextSourceModeButton" Grid.Column="2" Classes="quiet"
+                              Content="Source / Edit" FontSize="11" Padding="8,3"
+                              Click="DocPreviewTextSourceModeClicked"
+                              AutomationProperties.Name="Source editor mode" />
+                    </Grid>
+                    <Grid Grid.Row="1">
+                      <Border x:Name="DocPreviewRenderedContainer" Background="{DynamicResource Paper}"
+                              BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="10,8">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                          <StackPanel x:Name="DocPreviewRenderedContentPanel" Spacing="5"
+                                      AutomationProperties.Name="Rendered Markdown CSV or structured content" />
+                        </ScrollViewer>
+                      </Border>
+                      <TextBox x:Name="DocPreviewTextSourceEditor" IsVisible="False" AcceptsReturn="True" TextWrapping="Wrap"
+                               FontFamily="{DynamicResource MonoFont}" FontSize="12" Background="{DynamicResource Paper}"
+                               AutomationProperties.Name="Document text source editor" />
+                    </Grid>
+                  </Grid>
+                </Grid>
+
+                <Grid Grid.Row="3" MaxHeight="240">
+                  <Border x:Name="DocPreviewEditDrawer" IsVisible="False" Background="{DynamicResource Card}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="In-place document edit" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                          <Button Classes="quiet" Content="×" FontSize="13" Padding="5,1" MinHeight="0"
+                                  Click="DocPreviewDrawerCloseClicked" AutomationProperties.Name="Close edit drawer" />
+                        </Grid>
+
+                        <StackPanel x:Name="DocPreviewDocxEditSection" IsVisible="False" Spacing="5">
+                          <ComboBox x:Name="DocPreviewDocxParagraphPicker" HorizontalAlignment="Stretch"
+                                    SelectionChanged="DocPreviewDocxParagraphPickerSelectionChanged"
+                                    AutomationProperties.Name="DOCX target paragraph selector" />
+                          <TextBox x:Name="DocPreviewDocxParagraphInput" AcceptsReturn="False" TextWrapping="Wrap"
+                                   MinHeight="46" FontSize="12" PlaceholderText="Edit selected paragraph text…"
+                                   AutomationProperties.Name="DOCX paragraph text editor" />
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <CheckBox x:Name="DocPreviewDocxTrackChangesToggle" Content="Track changes (w:ins / w:del)"
+                                      IsChecked="True" FontSize="11" VerticalAlignment="Center" />
+                            <Button x:Name="DocPreviewDocxSaveEditButton" Grid.Column="1" Classes="primary"
+                                    Content="Save paragraph revision" FontSize="11" MinHeight="26" Padding="10,3"
+                                    Click="DocPreviewDocxSaveEditClicked"
+                                    AutomationProperties.Name="Save DOCX paragraph edit as new revision" />
+                          </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="DocPreviewXlsxEditSection" IsVisible="False" Spacing="5">
+                          <Grid ColumnDefinitions="72,*,Auto" ColumnSpacing="5">
+                            <TextBox x:Name="DocPreviewXlsxCellRefInput" Text="A1" PlaceholderText="Cell" FontSize="12"
+                                     FontFamily="{DynamicResource MonoFont}" AutomationProperties.Name="XLSX cell reference" />
+                            <TextBox x:Name="DocPreviewXlsxFormulaInput" Grid.Column="1" PlaceholderText="Value or =FORMULA…"
+                                     FontSize="12" FontFamily="{DynamicResource MonoFont}"
+                                     AutomationProperties.Name="XLSX cell value or formula input" />
+                            <Button x:Name="DocPreviewXlsxApplyCellButton" Grid.Column="2" Classes="primary" Content="Apply cell"
+                                    FontSize="11" MinHeight="26" Padding="9,3" Click="DocPreviewXlsxApplyCellClicked"
+                                    AutomationProperties.Name="Apply XLSX cell update and recalculate" />
+                          </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="DocPreviewPptxEditSection" IsVisible="False" Spacing="5">
+                          <TextBox x:Name="DocPreviewPptxTitleInput" PlaceholderText="Slide title…" FontSize="12"
+                                   AutomationProperties.Name="PPTX slide title editor" />
+                          <TextBox x:Name="DocPreviewPptxBodyInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44"
+                                   PlaceholderText="Slide body bullets (one per line)…" FontSize="12"
+                                   AutomationProperties.Name="PPTX slide body editor" />
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                            <TextBox x:Name="DocPreviewPptxNotesInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="32"
+                                      PlaceholderText="Speaker notes…" FontSize="11"
+                                      AutomationProperties.Name="PPTX speaker notes editor" />
+                            <Button x:Name="DocPreviewPptxSaveSlideButton" Grid.Column="1" Classes="primary"
+                                    VerticalAlignment="Bottom" Content="Save slide" FontSize="11" MinHeight="26" Padding="10,3"
+                                    Click="DocPreviewPptxSaveSlideClicked"
+                                    AutomationProperties.Name="Save PPTX target slide edit as new revision" />
+                          </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="DocPreviewPdfEditSection" IsVisible="False" Spacing="5">
+                          <TextBlock Text="Single-line PDF text replacement" FontSize="11" Foreground="{DynamicResource SecondaryInk}" />
+                          <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
+                            <TextBox x:Name="DocPreviewPdfFindInput" PlaceholderText="Find text…" FontSize="11"
+                                     AutomationProperties.Name="PDF find text" />
+                            <TextBox x:Name="DocPreviewPdfReplaceInput" Grid.Column="1" PlaceholderText="Replace with…"
+                                     FontSize="11" AutomationProperties.Name="PDF replace text" />
+                            <Button x:Name="DocPreviewPdfApplyEditButton" Grid.Column="2" Classes="primary"
+                                    Content="Apply edit" FontSize="11" MinHeight="26" Padding="9,3"
+                                    Click="DocPreviewPdfApplyEditClicked"
+                                    AutomationProperties.Name="Apply supported PDF text edit" />
+                          </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="DocPreviewTextEditSection" IsVisible="False" Spacing="5">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <TextBlock Text="Edit source text above, then save as a new revision." FontSize="11"
+                                       Foreground="{DynamicResource SecondaryInk}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <Button x:Name="DocPreviewTextSaveButton" Grid.Column="1" Classes="primary"
+                                    Content="Save revision" FontSize="11" MinHeight="26" Padding="10,3"
+                                    Click="DocPreviewTextSaveClicked"
+                                    AutomationProperties.Name="Save text edit as new artifact revision" />
+                          </Grid>
+                        </StackPanel>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </Border>
+
+                  <Border x:Name="DocPreviewAnnotationsPanel" IsVisible="False" Background="{DynamicResource Card}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="5">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="Anchored comments &amp; notes" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                        <Button Classes="quiet" Content="×" FontSize="13" Padding="5,1" MinHeight="0"
+                                Click="DocPreviewDrawerCloseClicked" AutomationProperties.Name="Close comments drawer" />
+                      </Grid>
+                      <Grid Grid.Row="1" ColumnDefinitions="120,*" ColumnSpacing="5">
+                        <ComboBox x:Name="DocPreviewAnchorKindPicker" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Annotation anchor kind" />
+                        <TextBox x:Name="DocPreviewAnchorRefInput" Grid.Column="1"
+                                 PlaceholderText="Anchor (e.g. p1, Summary!B5, 2, L1-L3)" FontSize="11"
+                                 AutomationProperties.Name="Annotation anchor reference" />
+                      </Grid>
+                      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <TextBox x:Name="DocPreviewAnnotationNoteInput" PlaceholderText="Add anchored review note…"
+                                 MaxLength="500" FontSize="12" AutomationProperties.Name="Annotation note" />
+                        <Button x:Name="DocPreviewAddAnnotationButton" Grid.Column="1" Classes="primary"
+                                Content="Add note" FontSize="11" MinHeight="26" Padding="10,3"
+                                Click="DocPreviewAddAnnotationClicked"
+                                AutomationProperties.Name="Save anchored annotation" />
+                      </Grid>
+                      <ScrollViewer Grid.Row="3" MaxHeight="95" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="DocPreviewAnnotationsListPanel" Spacing="4"
+                                    AutomationProperties.Name="Saved artifact annotations" />
+                      </ScrollViewer>
+                    </Grid>
+                  </Border>
+
+                  <Border x:Name="DocPreviewComparePanel" IsVisible="False" Background="{DynamicResource Card}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="5">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="Compare revisions" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                        <Button Classes="quiet" Content="×" FontSize="13" Padding="5,1" MinHeight="0"
+                                Click="DocPreviewDrawerCloseClicked" AutomationProperties.Name="Close compare drawer" />
+                      </Grid>
+                      <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
+                        <ComboBox x:Name="DocPreviewCompareLeftPicker" HorizontalAlignment="Stretch"
+                                  PlaceholderText="Left rev" AutomationProperties.Name="Compare left revision" />
+                        <ComboBox x:Name="DocPreviewCompareRightPicker" Grid.Column="1" HorizontalAlignment="Stretch"
+                                  PlaceholderText="Right rev" AutomationProperties.Name="Compare right revision" />
+                        <Button x:Name="DocPreviewRunCompareButton" Grid.Column="2" Classes="primary" Content="Compare"
+                                FontSize="11" MinHeight="26" Padding="9,3" Click="DocPreviewRunCompareClicked"
+                                AutomationProperties.Name="Run artifact revision comparison" />
+                      </Grid>
+                      <SelectableTextBlock x:Name="DocPreviewCompareSummaryLabel" Grid.Row="2" FontSize="11"
+                                           Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                      <TextBox x:Name="DocPreviewCompareOutputViewer" Grid.Row="3" IsReadOnly="True" AcceptsReturn="True"
+                               TextWrapping="Wrap" MinHeight="70" FontFamily="{DynamicResource MonoFont}"
+                               FontSize="11" Background="{DynamicResource Paper}"
+                               AutomationProperties.Name="Revision comparison diff output" />
+                    </Grid>
+                  </Border>
+
+                  <Border x:Name="DocPreviewAskModelBar" IsVisible="False" Background="{DynamicResource Card}"
+                          BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                    <StackPanel Spacing="5">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <TextBlock Text="Ask AI on selection:" FontWeight="SemiBold" FontSize="11"
+                                     Margin="0,0,6,0" VerticalAlignment="Center" />
+                          <Border Classes="badge rose" VerticalAlignment="Center">
+                            <TextBlock x:Name="DocPreviewSelectionChipLabel" Text="Whole document" FontSize="11"
+                                       Foreground="{DynamicResource AccentRose}" />
+                          </Border>
+                        </WrapPanel>
+                        <Button Grid.Column="1" Classes="quiet" Content="×" FontSize="13" Padding="5,1" MinHeight="0"
+                                Click="DocPreviewDrawerCloseClicked" AutomationProperties.Name="Close Ask AI drawer" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <TextBox x:Name="DocPreviewAskModelInput"
+                                 PlaceholderText="Describe targeted revision for selected anchor…"
+                                 FontSize="12" AutomationProperties.Name="Targeted Ask Model revision instruction" />
+                        <Button x:Name="DocPreviewAskModelSendButton" Grid.Column="1" Classes="primary"
+                                Content="Ask AI" FontSize="11" MinHeight="26" Padding="10,3"
+                                Click="DocPreviewAskModelSendClicked"
+                                AutomationProperties.Name="Send targeted Ask Model revision prompt" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </Grid>
+
+              <Grid x:Name="RawFilePreviewHostGrid" IsVisible="False" RowDefinitions="Auto,*,Auto" RowSpacing="6">
+                <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <StackPanel Spacing="2">
+                      <TextBlock x:Name="PreviewTitleLabel" FontWeight="SemiBold" FontSize="13" Text="No file selected" TextWrapping="Wrap" />
+                      <TextBlock x:Name="PreviewMetaLabel" Classes="tabular" FontSize="11" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="RawPreviewBackToDocButton" Grid.Column="1" Classes="secondary" Content="Artifact view"
+                            FontSize="11" Padding="8,3" IsVisible="False" VerticalAlignment="Center"
+                            Click="BackToDocPreviewFromRawClicked" />
+                  </Grid>
+                </Border>
+
+                <Grid Grid.Row="1">
+                  <TextBox x:Name="PreviewTextViewer" IsVisible="False" IsReadOnly="True" AcceptsReturn="True"
+                           TextWrapping="Wrap" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                           Background="{DynamicResource Card}" AutomationProperties.Name="Text file preview" />
+
+                  <Border x:Name="PreviewImageContainer" IsVisible="False" Background="{DynamicResource Card}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="8">
+                    <Image x:Name="PreviewImageViewer" Stretch="Uniform"
+                           HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                           AutomationProperties.Name="Raster image preview" />
+                  </Border>
+
+                  <TextBlock x:Name="PreviewUnsupportedLabel" IsVisible="False" Margin="8,8" FontSize="12"
+                             Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                </Grid>
+
+                <ScrollViewer Grid.Row="2" MaxHeight="225" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Spacing="6">
+                    <Border x:Name="PreviewAttachPromptBox" IsVisible="False" Background="{DynamicResource Blush}"
+                            BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="9">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="Attach this file to the active project to save revision-tracked annotations:"
+                                   FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" />
+                        <WrapPanel Orientation="Horizontal">
+                          <Button x:Name="PreviewQuickLinkButton" Classes="quiet" Content="Link in place" FontSize="12" Click="PreviewQuickLinkClicked" />
+                          <Button x:Name="PreviewQuickCopyButton" Classes="quiet" Content="Copy to project" FontSize="12" Click="PreviewQuickCopyClicked" />
+                          <Button x:Name="PreviewQuickLibraryButton" Classes="quiet" Content="Add to shared library" FontSize="12" Click="PreviewQuickLibraryClicked" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <Border x:Name="AnnotationComposerBox" IsVisible="False" Background="{DynamicResource Card}"
+                            BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9">
+                      <StackPanel Spacing="6">
+                        <TextBlock Text="Save annotation" FontWeight="SemiBold" FontSize="12" />
+                        <Grid x:Name="TextRangeInputsGrid" ColumnDefinitions="*,*" ColumnSpacing="6">
+                          <TextBox x:Name="AnnStartInput" PlaceholderText="Start offset" FontSize="12" />
+                          <TextBox x:Name="AnnEndInput" Grid.Column="1" PlaceholderText="End offset" FontSize="12" />
+                        </Grid>
+                        <Grid x:Name="ImageRegionInputsGrid" IsVisible="False" ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
+                          <TextBox x:Name="AnnXInput" Text="0.1" PlaceholderText="X" FontSize="12" />
+                          <TextBox x:Name="AnnYInput" Grid.Column="1" Text="0.1" PlaceholderText="Y" FontSize="12" />
+                          <TextBox x:Name="AnnWInput" Grid.Column="2" Text="0.5" PlaceholderText="W" FontSize="12" />
+                          <TextBox x:Name="AnnHInput" Grid.Column="3" Text="0.5" PlaceholderText="H" FontSize="12" />
+                        </Grid>
+                        <TextBox x:Name="AnnNoteInput" PlaceholderText="Annotation note…" MaxLength="500" FontSize="12" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Button x:Name="UseSelectionRangeButton" Classes="quiet" Content="Use text selection" FontSize="12"
+                                  Focusable="False" Click="UsePreviewTextSelectionClicked" />
+                          <Button x:Name="SaveAnnotationButton" Classes="primary" Content="Save annotation" FontSize="12"
+                                  MinHeight="28" Padding="10,4" Click="SavePreviewAnnotationClicked" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <TextBlock x:Name="SavedAnnotationsHeading" IsVisible="False" Text="Saved annotations"
+                               FontWeight="SemiBold" FontSize="12" Margin="0,2,0,0" />
+                    <StackPanel x:Name="AnnotationsListPanel" Spacing="5" />
+                  </StackPanel>
+                </ScrollViewer>
+              </Grid>
+
+              <Grid x:Name="AutomationPreviewHostGrid" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
+                <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+                      <Border Classes="badge rose" VerticalAlignment="Center">
+                        <TextBlock x:Name="AutomationPreviewModeBadgeLabel" Text="Browser · CDP"
+                                   FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentRose}" />
+                      </Border>
+                      <ComboBox x:Name="BrowserTabPicker" Grid.Column="1" MinWidth="72" HorizontalAlignment="Stretch"
+                                PlaceholderText="Active tab" FontSize="11"
+                                SelectionChanged="BrowserTabPickerSelectionChanged"
+                                AutomationProperties.Name="Browser session tabs" />
+                      <Button x:Name="BrowserNewTabButton" Grid.Column="2" Classes="quiet" Content="+ Tab" FontSize="11"
+                              Padding="7,3" MinHeight="25" Click="BrowserNewTabClicked"
+                              AutomationProperties.Name="Open new browser tab" />
+                    </Grid>
+
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button x:Name="PreviewSwitchToDocButton" Classes="quiet" Content="Document view"
+                              FontSize="11" Padding="8,3" MinHeight="25" Margin="0,2,4,0" IsVisible="False"
+                              Click="PreviewSwitchToDocClicked"
+                              AutomationProperties.Name="Switch Preview to document artifact" />
+                      <Button x:Name="AutomationFocusWindowButton" Classes="secondary" Content="Focus window ↗"
+                              FontSize="11" Padding="8,3" MinHeight="25" Margin="0,2,4,0" IsVisible="False"
+                              Click="AutomationFocusWindowClicked"
+                              AutomationProperties.Name="Bring live browser or target window to front" />
+                      <Button x:Name="PreviewTakeOverButton" Classes="primary" Content="Take over in Browser ↗"
+                              FontSize="11" Padding="10,3" MinHeight="25" Margin="0,2,0,0"
+                              Click="PreviewTakeOverClicked"
+                              AutomationProperties.Name="Toggle manual browser takeover" />
+                    </WrapPanel>
+
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="3">
+                      <Button x:Name="BrowserBackButton" Classes="quiet" Content="◀" FontSize="11"
+                              Padding="6,2" MinHeight="25" Click="BrowserBackClicked"
+                              ToolTip.Tip="Navigate back" AutomationProperties.Name="Navigate browser back" />
+                      <Button x:Name="BrowserForwardButton" Grid.Column="1" Classes="quiet" Content="▶" FontSize="11"
+                              Padding="6,2" MinHeight="25" Click="BrowserForwardClicked"
+                              ToolTip.Tip="Navigate forward" AutomationProperties.Name="Navigate browser forward" />
+                      <Button x:Name="AutomationPreviewRefreshButton" Grid.Column="2" Classes="quiet" Content="↻"
+                              FontSize="11" Padding="6,2" MinHeight="25" Click="AutomationPreviewRefreshClicked"
+                              ToolTip.Tip="Refresh live snapshot" AutomationProperties.Name="Refresh automation snapshot" />
+                      <Border Grid.Column="3" MinWidth="48" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Rule}"
+                              BorderThickness="1" CornerRadius="5" Padding="6,3" VerticalAlignment="Center">
+                        <SelectableTextBlock x:Name="AutomationPreviewTargetLabel" Text="about:blank" FontSize="11"
+                                             FontFamily="{DynamicResource MonoFont}" TextWrapping="NoWrap"
+                                             TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                             AutomationProperties.Name="Active browser URL or desktop target" />
+                      </Border>
+                      <Border Grid.Column="4" Classes="badge" VerticalAlignment="Center">
+                        <TextBlock x:Name="AutomationPreviewStatusBadgeLabel" Text="Connected" FontSize="11"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource SecondaryInk}" />
+                      </Border>
+                      <Button x:Name="AutomationPreviewInspectToggleButton" Grid.Column="5" Classes="quiet"
+                              Content="Inspect ▾" FontSize="11" Padding="6,3" MinHeight="25"
+                              Click="AutomationPreviewInspectToggleClicked"
+                              AutomationProperties.Name="Toggle DOM, UIA, and history inspection drawer" />
+                    </Grid>
+
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button x:Name="AutomationPreviewFitWidthButton" Classes="quiet" Content="Fit width" FontSize="11"
+                              Padding="7,2" MinHeight="23" Margin="0,0,3,0" Click="AutomationPreviewFitWidthClicked"
+                              AutomationProperties.Name="Fit automation snapshot to width" />
+                      <Button x:Name="AutomationPreviewFitPageButton" Classes="quiet" Content="Fit window" FontSize="11"
+                              Padding="7,2" MinHeight="23" Margin="0,0,3,0" Click="AutomationPreviewFitPageClicked"
+                              AutomationProperties.Name="Fit whole automation snapshot in viewport" />
+                      <Button x:Name="AutomationPreviewZoom100Button" Classes="quiet" Content="100%" FontSize="11"
+                              Padding="7,2" MinHeight="23" Margin="0,0,4,0" Click="AutomationPreviewZoom100Clicked"
+                              AutomationProperties.Name="View automation snapshot at 100 percent" />
+                      <Button x:Name="AutomationPreviewZoomOutButton" Classes="quiet" Content="−" FontSize="12"
+                              Padding="6,1" MinHeight="23" Click="AutomationPreviewZoomOutClicked"
+                              AutomationProperties.Name="Zoom out automation snapshot" />
+                      <TextBlock x:Name="AutomationPreviewZoomLabel" Classes="tabular" Text="Fit width" FontSize="11"
+                                 VerticalAlignment="Center" Margin="5,0" Foreground="{DynamicResource SecondaryInk}" />
+                      <Button x:Name="AutomationPreviewZoomInButton" Classes="quiet" Content="+" FontSize="12"
+                              Padding="6,1" MinHeight="23" Click="AutomationPreviewZoomInClicked"
+                              AutomationProperties.Name="Zoom in automation snapshot" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border x:Name="AutomationMirrorStatusBanner" Grid.Row="1" IsVisible="False"
+                        Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="9,6">
+                  <SelectableTextBlock x:Name="AutomationMirrorStatusLabel" FontSize="11.5"
+                                       Foreground="{DynamicResource InkSoft}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" />
+                </Border>
+
+                <Border x:Name="AutomationPreviewCalloutBanner" Grid.Row="2" IsVisible="False"
+                        Background="{DynamicResource Blush}" BorderBrush="{DynamicResource AccentRose}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,7">
+                  <StackPanel Spacing="6">
+                    <SelectableTextBlock x:Name="AutomationPreviewCalloutLabel" FontSize="12"
+                                         TextWrapping="Wrap" Foreground="{DynamicResource Ink}" />
+                    <WrapPanel x:Name="AutomationPreviewCalloutActions" Orientation="Horizontal" />
+                  </StackPanel>
+                </Border>
+
+                <Border x:Name="AutomationPreviewViewportBorder" Grid.Row="3" Background="{DynamicResource Paper}"
+                        BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}"
+                        Padding="4" ClipToBounds="True">
+                  <Grid>
+                    <StackPanel x:Name="AutomationPreviewEmptyPanel" VerticalAlignment="Center"
+                                HorizontalAlignment="Center" Spacing="8" MaxWidth="360">
+                      <local:BlossomSprigAccent Variant="EmptyState" ArtVariant="InspectorPeekingKitten" HorizontalAlignment="Center" />
+                      <TextBlock x:Name="AutomationPreviewEmptyLabel" IsVisible="True" FontSize="12.5"
+                                 Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
+                                 TextAlignment="Center"
+                                 Text="Open a browser session or capture a desktop window to inspect live snapshots, tabs, and accessibility controls." />
+                      <local:BlossomSprigAccent ArtVariant="FloatingSakuraPetals" HorizontalAlignment="Center" Width="116" Height="32" />
+                    </StackPanel>
+                    <ScrollViewer x:Name="AutomationPreviewScrollViewer" IsVisible="False"
+                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                  AutomationProperties.Name="Live automation preview viewport">
+                      <Image x:Name="AutomationPreviewSnapshotImage" IsVisible="False" Stretch="Uniform"
+                             HorizontalAlignment="Center" VerticalAlignment="Top"
+                             RenderOptions.BitmapInterpolationMode="HighQuality"
+                             AutomationProperties.Name="Live automation preview snapshot" />
+                    </ScrollViewer>
+                  </Grid>
+                </Border>
+
+                <Border x:Name="AutomationPreviewInspectBox" Grid.Row="4" IsVisible="False" MaxHeight="210"
+                        Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                  <Grid RowDefinitions="Auto,*" RowSpacing="5">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                      <TextBlock x:Name="AutomationPreviewInspectTitleLabel"
+                                 Text="Interactive elements &amp; accessibility tree"
+                                 FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <Border x:Name="AutomationInspectSwitcherBorder" Grid.Column="1"
+                              Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}"
+                              BorderThickness="1" CornerRadius="{DynamicResource RadiusPill}" Padding="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Button x:Name="AutomationInspectElementsTabButton" Classes="segmented active"
+                                  Content="Elements" FontSize="11" Padding="8,2" MinHeight="22"
+                                  Click="AutomationInspectElementsTabClicked"
+                                  AutomationProperties.Name="Inspect interactive elements" />
+                          <Button x:Name="AutomationInspectHistoryTabButton" Classes="segmented"
+                                  Content="History" FontSize="11" Padding="8,2" MinHeight="22"
+                                  Click="AutomationInspectHistoryTabClicked"
+                                  AutomationProperties.Name="Inspect navigation history" />
+                        </StackPanel>
+                      </Border>
+                      <Button Grid.Column="2" Classes="quiet" Content="×" FontSize="13" Padding="5,1" MinHeight="0"
+                              Click="AutomationPreviewInspectCloseClicked"
+                              AutomationProperties.Name="Close automation inspection drawer" />
+                    </Grid>
+                    <TextBox x:Name="AutomationPreviewInspectTextViewer" Grid.Row="1" IsReadOnly="True"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84"
+                             FontFamily="{DynamicResource MonoFont}" FontSize="11"
+                             Background="{DynamicResource Paper}"
+                             AutomationProperties.Name="Automation DOM, UIA, and navigation history viewer" />
+                  </Grid>
+                </Border>
+              </Grid>
+            </Grid>
+          </TabItem>
+
+          <TabItem x:Name="InspectorFilesTab" Header="Files" Tag="files">
+            <Grid RowDefinitions="Auto,*" RowSpacing="6" Margin="0,6,0,0">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                <Border x:Name="FilesModeSwitcherBorder" Background="{DynamicResource Blush}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusPill}" Padding="3" HorizontalAlignment="Left">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="FilesTreeModeButton" Classes="segmented active" Content="Tree" FontSize="11"
+                            Padding="9,3" MinHeight="25" Click="FilesTreeModeClicked"
+                            AutomationProperties.Name="Project tree view" />
+                    <Button x:Name="FilesFolderModeButton" Classes="segmented" Content="Folder" FontSize="11"
+                            Padding="9,3" MinHeight="25" Click="FilesFolderModeClicked"
+                            AutomationProperties.Name="Project folder explorer" />
+                    <Button x:Name="FilesSearchModeButton" Classes="segmented" Content="Search" FontSize="11"
+                            Padding="9,3" MinHeight="25" Click="FilesSearchModeClicked"
+                            AutomationProperties.Name="Full-text project search" />
+                    <Button x:Name="FilesLibraryModeButton" Classes="segmented" Content="Library" FontSize="11"
+                            Padding="9,3" MinHeight="25" Click="FilesLibraryModeClicked"
+                            AutomationProperties.Name="Shared library and project assets" />
+                  </StackPanel>
+                </Border>
+
+                <Button x:Name="FilesAddMenuButton" Grid.Column="1" Classes="pill" Content="+ Add ▾" FontSize="11"
+                        Padding="9,3" MinHeight="27" AutomationProperties.Name="Add project or Shared Library files">
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                      <StackPanel MinWidth="224" Spacing="2" Margin="2">
+                        <Button x:Name="ImportCopyAssetButton" Classes="rail-item" Content="Import project copy…"
+                                Click="ImportProjectCopyClicked" />
+                        <Button x:Name="LinkExternalAssetButton" Classes="rail-item" Content="Link external file…"
+                                Click="LinkExternalAssetClicked" />
+                        <Button x:Name="ImportSharedLibraryButton" Classes="rail-item" Content="Add to Shared Library…"
+                                Click="ImportSharedLibraryClicked" />
+                        <Button x:Name="AttachSharedLibraryButton" Classes="rail-item" Content="Reuse Shared Library item…"
+                                Click="AttachExistingLibraryClicked" />
+                        <Border Height="1" Background="{DynamicResource Rule}" Margin="4,2" />
+                        <Button x:Name="RefreshAssetsButton" Classes="rail-item" Content="Check asset revisions"
+                                Click="RefreshProjectAssetsClicked" />
+                        <Button x:Name="LibraryTrialButton" Classes="rail-item" Content="Library sharing report…"
+                                Click="ShowLibraryTrialClicked" />
+                        <Button x:Name="FilesMemoriesMenuButton" Classes="rail-item" Content="Memories…"
+                                Click="OpenMemoriesClicked" />
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </Grid>
+
+              <Grid Grid.Row="1">
+                <Grid x:Name="FilesTreeViewContainer" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                    <TextBox x:Name="TreeFilterInput" PlaceholderText="Filter project tree…" MaxLength="200"
+                             TextChanged="TreeFilterInputChanged" AutomationProperties.Name="Filter project tree" />
+                    <Button x:Name="TreeExpandAllButton" Grid.Column="1" Classes="quiet" Content="Expand" FontSize="11"
+                            Padding="6,3" Click="TreeExpandAllClicked" />
+                    <Button x:Name="TreeCollapseAllButton" Grid.Column="2" Classes="quiet" Content="Collapse" FontSize="11"
+                            Padding="6,3" Click="TreeCollapseAllClicked" />
+                    <Button x:Name="TreeRefreshButton" Grid.Column="3" Classes="quiet" Content="Refresh" FontSize="11"
+                            Padding="6,3" Click="TreeRefreshClicked" />
+                  </Grid>
+                  <TextBlock x:Name="TreeSummaryLabel" Grid.Row="1" Classes="tabular" FontSize="11"
+                             Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                  <Border Grid.Row="2" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                          BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="4">
+                    <Grid>
+                      <ScrollViewer x:Name="ProjectTreeScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        <local:VirtualizedStreamPanel x:Name="ProjectTreeItemsPanel" StreamPadding="2,2,2,2" ItemSpacing="2"
+                                                      AutomationProperties.Name="Project directory tree" />
+                      </ScrollViewer>
+                      <StackPanel Margin="8,10" Spacing="6" VerticalAlignment="Top" IsHitTestVisible="False">
+                        <local:BlossomSprigAccent x:Name="ProjectTreeEmptyKittenAccent" ArtVariant="InspectorPeekingKitten"
+                                                  IsVisible="True" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="ProjectTreeEmptyLabel" IsVisible="True" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" TextAlignment="Center" IsHitTestVisible="False"
+                                   Text="Select a project with a workspace folder to browse live read and modified file indicators." />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border x:Name="TreeQuickPreviewBox" Grid.Row="3" IsVisible="False" Background="{DynamicResource Card}"
+                          BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                    <StackPanel Spacing="5">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                        <SelectableTextBlock x:Name="TreeQuickPreviewTitle" FontWeight="SemiBold" FontSize="12"
+                                             TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button x:Name="InsertSelectedTreeMentionButton" Grid.Column="1" Classes="quiet" Content="@ Mention"
+                                FontSize="11" Padding="7,3" Click="InsertSelectedTreeMentionClicked"
+                                AutomationProperties.Name="Insert selected file mention into composer" />
+                        <Button x:Name="OpenFullPreviewFromTreeButton" Grid.Column="2" Classes="secondary" Content="Open in Preview"
+                                FontSize="11" Padding="7,3" Click="OpenFullPreviewFromTreeClicked" />
+                      </Grid>
+                      <TextBox x:Name="TreeQuickPreviewViewer" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                               MaxHeight="140" FontFamily="{DynamicResource MonoFont}" FontSize="11"
+                               Background="{DynamicResource Paper}" AutomationProperties.Name="Tree quick file preview" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <Grid x:Name="FilesExplorerViewContainer" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+                    <Button x:Name="ExplorerUpButton" Classes="quiet" Content="↑ Up" FontSize="12" Click="ExplorerUpClicked" />
+                    <TextBlock x:Name="ExplorerPathLabel" Grid.Column="1" FontSize="12" FontFamily="{DynamicResource MonoFont}"
+                               VerticalAlignment="Center" Foreground="{DynamicResource SecondaryInk}"
+                               TextTrimming="CharacterEllipsis" Text="/" />
+                    <Button x:Name="ExplorerRefreshButton" Grid.Column="2" Classes="quiet" Content="Refresh" FontSize="12"
+                            Click="ExplorerRefreshClicked" />
+                  </Grid>
+                  <TextBox x:Name="ExplorerFilterInput" Grid.Row="1" PlaceholderText="Filter project folder…"
+                           MaxLength="200" AutomationProperties.Name="Filter project files"
+                           TextChanged="ExplorerFilterChanged" />
+                  <Grid Grid.Row="2">
+                    <ListBox x:Name="ExplorerList" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                             BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" DoubleTapped="ExplorerItemDoubleTapped"
+                             SelectionChanged="ExplorerSelectionChanged" AutomationProperties.Name="Scoped project files" />
+                    <TextBlock x:Name="ExplorerEmptyLabel" IsVisible="False" Margin="10,10" FontSize="12"
+                               Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" IsHitTestVisible="False" />
+                  </Grid>
+                  <WrapPanel Grid.Row="3" Orientation="Horizontal">
+                    <Button x:Name="ExplorerOpenButton" Classes="quiet" Content="Open" FontSize="12" Click="ExplorerOpenClicked" />
+                    <Button x:Name="ExplorerDocPreviewButton" Classes="secondary" Content="Preview" FontSize="12" Margin="4,0"
+                            Click="ExplorerDocPreviewClicked"
+                            AutomationProperties.Name="Open selected project file in Document Preview" />
+                    <Button Classes="quiet" Content="Actions ▾" FontSize="12">
+                      <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedLeft">
+                          <StackPanel MinWidth="184" Spacing="2" Margin="2">
+                            <Button x:Name="ExplorerImportCopyButton" Classes="rail-item" Content="Copy to project" Click="ExplorerImportCopyClicked" />
+                            <Button x:Name="ExplorerLinkButton" Classes="rail-item" Content="Link in place" Click="ExplorerLinkClicked" />
+                            <Button x:Name="ExplorerLibraryButton" Classes="rail-item" Content="Add to Shared Library" Click="ExplorerLibraryClicked" />
+                            <Border Height="1" Background="{DynamicResource Rule}" Margin="4,2" />
+                            <Button x:Name="ExplorerRenameButton" Classes="rail-item" Content="Rename…" Click="ExplorerRenameClicked" />
+                            <Button x:Name="ExplorerMoveButton" Classes="rail-item" Content="Move…" Click="ExplorerMoveClicked" />
+                            <Button x:Name="ExplorerTrashButton" Classes="rail-item danger" Content="Move to trash" Click="ExplorerTrashClicked" />
+                            <Button x:Name="ExplorerRevealButton" Classes="rail-item" Content="Reveal in OS" Click="ExplorerRevealClicked" />
+                          </StackPanel>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
+                  </WrapPanel>
+                </Grid>
+
+                <Grid x:Name="FilesSearchViewContainer" IsVisible="False" RowDefinitions="Auto,*,Auto" RowSpacing="5">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                    <TextBox x:Name="WorkspaceSearchInput" PlaceholderText="Full-text project search…" MaxLength="240"
+                             AutomationProperties.Name="Full-text workspace search" KeyDown="WorkspaceSearchKeyDown" />
+                    <Button x:Name="WorkspaceSearchButton" Grid.Column="1" Classes="primary" Content="Search"
+                            MinHeight="30" Padding="11,5" Click="RunWorkspaceSearchClicked" />
+                  </Grid>
+                  <Grid Grid.Row="1">
+                    <ListBox x:Name="WorkspaceSearchHitsList" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                             BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" DoubleTapped="WorkspaceSearchHitDoubleTapped"
+                             SelectionChanged="WorkspaceSearchHitSelectionChanged"
+                             AutomationProperties.Name="Scoped full-text search hits" />
+                    <TextBlock x:Name="WorkspaceSearchStatusLabel" IsVisible="True" Margin="10,10" FontSize="12"
+                               Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" IsHitTestVisible="False"
+                               Text="Search indexed files and assets within the active project." />
+                  </Grid>
+                  <Button x:Name="OpenSearchHitButton" Grid.Row="2" Classes="secondary" Content="Open selected match in Preview"
+                          FontSize="12" IsEnabled="False" Click="OpenSelectedSearchHitClicked" />
+                </Grid>
+
+                <Grid x:Name="FilesLibraryViewContainer" IsVisible="False" RowDefinitions="*,Auto" RowSpacing="5">
+                  <Grid>
+                    <ListBox x:Name="ProjectAssetsList" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                             BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" SelectionChanged="ProjectAssetSelectionChanged"
+                             DoubleTapped="ProjectAssetDoubleTapped"
+                             AutomationProperties.Name="Project assets and shared library references" />
+                    <TextBlock x:Name="AssetsEmptyLabel" IsVisible="False" Margin="10,10" FontSize="12"
+                               Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" IsHitTestVisible="False"
+                               Text="Use ‘+ Add ▾’ to import a project copy, link an external file, or attach a Shared Library item." />
+                  </Grid>
+                  <WrapPanel Grid.Row="1" Orientation="Horizontal">
+                    <Button x:Name="OpenAssetDocPreviewButton" Classes="secondary" Content="Open in Preview" FontSize="12" Margin="0,0,4,0"
+                            Click="OpenSelectedAssetInDocPreviewClicked"
+                            AutomationProperties.Name="Open selected asset in Document Preview" />
+                    <Button x:Name="PreviewAssetButton" Classes="quiet" Content="Annotate raw" FontSize="12"
+                            Click="PreviewSelectedAssetClicked" />
+                    <Button x:Name="ToggleTurnAssetButton" Classes="quiet" Content="Include in turn" FontSize="12"
+                            Click="ToggleSelectedAssetInTurnClicked" />
+                    <Button Classes="quiet" Content="Manage ▾" FontSize="12">
+                      <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedLeft">
+                          <StackPanel MinWidth="176" Spacing="2" Margin="2">
+                            <Button x:Name="AssetRevisionsButton" Classes="rail-item" Content="Revisions…" Click="ShowAssetRevisionsClicked" />
+                            <Button x:Name="RelinkAssetButton" Classes="rail-item" Content="Relink moved file…" Click="RelinkSelectedAssetClicked" />
+                            <Button x:Name="RemoveAssetButton" Classes="rail-item danger" Content="Remove from project" Click="RemoveSelectedAssetClicked" />
+                          </StackPanel>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
+                  </WrapPanel>
+                </Grid>
+              </Grid>
+            </Grid>
+          </TabItem>
+
+          <TabItem x:Name="InspectorChangesTab" Header="Changes" Tag="changes">
+            <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6" Margin="0,6,0,0">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border x:Name="ChangesProjectKindBadge" Classes="badge" Margin="0,0,6,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="ChangesProjectKindLabel" Text="Coding" FontSize="11" FontWeight="SemiBold" />
+                  </Border>
+                  <SelectableTextBlock x:Name="ChangesSummaryLabel" Classes="tabular" FontWeight="SemiBold" FontSize="12"
+                                       VerticalAlignment="Center" Text="0 files changed (+0 −0)" />
+                </WrapPanel>
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button x:Name="ApplyAllChangesButton" Classes="primary" Content="Apply all" FontSize="11"
+                          MinHeight="25" Padding="8,2" Margin="0,0,4,0" Click="ApplyAllChangesClicked"
+                          AutomationProperties.Name="Apply all staged changes" />
+                  <Button x:Name="RevertAllChangesButton" Classes="quiet" Content="Revert all" FontSize="11"
+                          Padding="7,2" Margin="0,0,4,0" Click="RevertAllChangesClicked"
+                          AutomationProperties.Name="Revert all changes" />
+                  <Button x:Name="ChangesRefreshButton" Classes="quiet" Content="Refresh" FontSize="11"
+                          Padding="6,2" Click="ChangesRefreshClicked" />
+                </WrapPanel>
+              </Grid>
+
+              <Border Grid.Row="1" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                      BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="7,6" MaxHeight="155">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Spacing="4">
+                    <StackPanel x:Name="ChangesFilesListPanel" Spacing="4"
+                                AutomationProperties.Name="Touched project files" />
+                    <local:BlossomSprigAccent x:Name="ChangesEmptyKittenAccent" ArtVariant="InspectorPeekingKitten"
+                                              IsVisible="True" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                    <TextBlock x:Name="ChangesEmptyLabel" IsVisible="True" Margin="4,2" FontSize="12"
+                               Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" TextAlignment="Center"
+                               Text="No staged or committed Work file changes in this project yet." />
+                  </StackPanel>
+                </ScrollViewer>
+              </Border>
+
+              <Border Grid.Row="2" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                      BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="8,6">
+                <StackPanel Spacing="5">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                    <ComboBox x:Name="DiffFilePicker" HorizontalAlignment="Stretch" PlaceholderText="Select file to diff…"
+                              SelectionChanged="DiffFilePickerSelectionChanged" AutomationProperties.Name="Version diff file selector" />
+                    <ComboBox x:Name="WorkStagedChangesPicker" Grid.Column="1" MaxWidth="165"
+                              PlaceholderText="Staged items"
+                              SelectionChanged="WorkStagedChangePickerSelectionChanged"
+                              AutomationProperties.Name="Staged file changes" />
+                    <Button x:Name="DiffRefreshButton" Grid.Column="2" Classes="quiet" Content="↻" FontSize="11"
+                            Padding="7,3" Click="DiffRefreshClicked" ToolTip.Tip="Refresh revision diff" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
+                    <ComboBox x:Name="DiffLeftSpecPicker" HorizontalAlignment="Stretch" PlaceholderText="Left"
+                              SelectionChanged="DiffSelectorChanged" AutomationProperties.Name="Left revision selector" />
+                    <ComboBox x:Name="DiffRightSpecPicker" Grid.Column="1" HorizontalAlignment="Stretch" PlaceholderText="Right"
+                              SelectionChanged="DiffSelectorChanged" AutomationProperties.Name="Right target selector" />
+                    <ComboBox x:Name="DiffLayoutPicker" Grid.Column="2" HorizontalAlignment="Stretch"
+                              SelectionChanged="DiffSelectorChanged" AutomationProperties.Name="Diff layout mode" />
+                    <ComboBox x:Name="DiffPresentationPicker" Grid.Column="3" HorizontalAlignment="Stretch"
+                              SelectionChanged="DiffSelectorChanged" AutomationProperties.Name="Diff presentation mode" />
+                  </Grid>
+                  <SelectableTextBlock x:Name="DiffStatsMetaLabel" Classes="tabular" FontSize="11" Foreground="{DynamicResource SecondaryInk}"
+                                       TextWrapping="Wrap" Text="Select a touched file above to inspect unified or side-by-side diffs." />
+                  <StackPanel x:Name="WorkSelectedDiffPanel" IsVisible="False" Spacing="4">
+                    <SelectableTextBlock x:Name="WorkDiffMetaLabel" Classes="tabular" FontSize="11" Foreground="{DynamicResource SecondaryInk}"
+                                         TextWrapping="Wrap" />
+                    <WrapPanel Orientation="Horizontal">
+                      <Button x:Name="CommitStagedChangeButton" Classes="primary" Content="Approve &amp; commit" FontSize="11"
+                              MinHeight="25" Padding="9,2" Margin="0,0,5,0"
+                              Click="CommitStagedChangeClicked" AutomationProperties.Name="Approve and commit staged change" />
+                      <Button x:Name="DenyStagedChangeButton" Classes="quiet" Content="Deny change" FontSize="11"
+                              Padding="8,2" Margin="0,0,5,0" Click="DenyStagedChangeClicked" AutomationProperties.Name="Deny staged change" />
+                      <Button x:Name="UndoCommittedChangeButton" Classes="quiet" Content="Undo commit" FontSize="11"
+                              Padding="8,2" Click="UndoCommittedChangeClicked" AutomationProperties.Name="Undo committed change" />
+                    </WrapPanel>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Grid x:Name="ChangesDiffViewportHost" Grid.Row="3">
+                <TextBox x:Name="DiffUnifiedViewer" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="{DynamicResource MonoFont}" FontSize="11"
+                         Background="{DynamicResource Card}" AutomationProperties.Name="Unified version diff viewer" />
+
+                <TextBox x:Name="DiffDocumentViewer" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         FontSize="12" Background="{DynamicResource Card}" AutomationProperties.Name="Document prose diff viewer" />
+
+                <Border x:Name="DiffSideBySideContainer" IsVisible="False" Background="{DynamicResource Card}"
+                        BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="6">
+                  <ScrollViewer x:Name="DiffSideBySideScrollViewer"
+                                VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="DiffSideBySideRowsPanel" Spacing="1"
+                                AutomationProperties.Name="Side by side revision diff rows" />
+                  </ScrollViewer>
+                </Border>
+
+                <TextBox x:Name="WorkDiffViewer" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="{DynamicResource MonoFont}" FontSize="11"
+                         Background="{DynamicResource Paper}" AutomationProperties.Name="Unified diff against source revision" />
+
+                <Border x:Name="DiffBinaryFallbackPanel" IsVisible="False" Background="{DynamicResource Blush}"
+                        BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,8"
+                        VerticalAlignment="Top">
+                  <SelectableTextBlock x:Name="DiffBinaryFallbackLabel" FontSize="12" TextWrapping="Wrap" />
+                </Border>
+              </Grid>
+            </Grid>
+          </TabItem>
+
+          <TabItem x:Name="InspectorActivityTab" Header="Activity" Tag="activity">
+            <Grid RowDefinitions="Auto,*,Auto,*" RowSpacing="6" Margin="0,6,0,0">
+              <Border x:Name="ActivityAttentionBanner" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                      BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Pending approvals &amp; attention" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TerminalAttentionCountLabel" Grid.Column="1" Classes="tabular" FontSize="11"
+                               Foreground="{DynamicResource AccentRose}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </Grid>
+                  <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="WorkAttentionQueuePanel" Spacing="5"
+                                AutomationProperties.Name="Pending approvals and attention queue" />
+                  </ScrollViewer>
+                  <TextBlock x:Name="TerminalAttentionEmptyLabel" IsVisible="True" FontSize="11.5"
+                             Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
+                             Text="No pending plan, file, command, or provider approvals." />
+                </StackPanel>
+              </Border>
+
+              <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="5">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                  <SelectableTextBlock x:Name="AgentsSummaryLabel" Classes="tabular" FontWeight="SemiBold" FontSize="12"
+                                       VerticalAlignment="Center" Text="0 agent runs" />
+                  <Button Grid.Column="1" Classes="quiet" Content="Journal ▾" FontSize="11" Padding="7,2">
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedRight">
+                        <Border Width="340" Padding="4">
+                          <StackPanel Spacing="5">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="Execution journal" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                              <TextBlock x:Name="WorkHistoryCountLabel" Grid.Column="1" Classes="tabular" FontSize="11"
+                                         Foreground="{DynamicResource SecondaryInk}" VerticalAlignment="Center" />
+                            </Grid>
+                            <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                              <StackPanel x:Name="WorkJournalEventsPanel" Spacing="4" />
+                            </ScrollViewer>
+                            <TextBlock x:Name="WorkHistoryEmptyLabel" IsVisible="True" FontSize="11"
+                                       Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
+                                       Text="Step transitions, grant checks, diffs, command runs, and approvals are logged here." />
+                          </StackPanel>
+                        </Border>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                  <Button x:Name="AgentsRefreshButton" Grid.Column="2" Classes="quiet" Content="Refresh" FontSize="11"
+                          Padding="7,2" Click="AgentsRefreshClicked" />
+                </Grid>
+
+                <Border Grid.Row="1" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="6">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="3">
+                      <StackPanel x:Name="AgentsHierarchyPanel" Spacing="3"
+                                  AutomationProperties.Name="Subagent hierarchy tree" />
+                      <local:BlossomSprigAccent x:Name="AgentsEmptyKittenAccent" ArtVariant="InspectorPeekingKitten"
+                                                IsVisible="True" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                      <TextBlock x:Name="AgentsEmptyLabel" IsVisible="True" Margin="4,4" FontSize="12"
+                                 Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" TextAlignment="Center"
+                                 Text="Active Work agent sessions and delegated subagents appear here with model attribution, tokens, and per-agent Stop." />
+                    </StackPanel>
+                  </ScrollViewer>
+                </Border>
+
+                <Border x:Name="SelectedAgentInspectorPanel" Grid.Row="2" IsVisible="False" Background="{DynamicResource Card}"
+                        BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="9,7">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <SelectableTextBlock x:Name="SelectedAgentTitleLabel" FontWeight="SemiBold" FontSize="12"
+                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button x:Name="SelectedAgentStopButton" Grid.Column="1" Classes="accent" Content="Stop agent"
+                              FontSize="11" MinHeight="24" Padding="9,2" IsVisible="False"
+                              Click="SelectedAgentStopClicked" AutomationProperties.Name="Stop selected agent subtree" />
+                    </Grid>
+                    <SelectableTextBlock x:Name="SelectedAgentMetaLabel" Classes="tabular" FontSize="11"
+                                         Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                    <SelectableTextBlock x:Name="SelectedAgentTokensLabel" Classes="tabular" FontSize="11" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource Ink}" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                      <TextBox x:Name="SelectedAgentReasoningViewer" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                               MinHeight="56" MaxHeight="110" FontSize="11" Background="{DynamicResource Paper}"
+                               AutomationProperties.Name="Selected agent reasoning trace" />
+                      <TextBox x:Name="SelectedAgentToolOutputViewer" Grid.Column="1" IsReadOnly="True" AcceptsReturn="True"
+                               TextWrapping="Wrap" MinHeight="56" MaxHeight="110" FontFamily="{DynamicResource MonoFont}" FontSize="11"
+                               Background="{DynamicResource Paper}" AutomationProperties.Name="Selected agent tool output summary" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </Grid>
+
+              <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                <TextBlock Text="Terminal" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                <ComboBox x:Name="WorkCommandRunsPicker" Grid.Column="1" HorizontalAlignment="Stretch"
+                          PlaceholderText="No bounded commands executed yet"
+                          SelectionChanged="WorkCommandRunPickerSelectionChanged"
+                          AutomationProperties.Name="Local command previews and runs" />
+              </Grid>
+
+              <Grid x:Name="WorkSelectedCommandPanel" Grid.Row="3" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="4">
+                <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="8,6">
+                  <StackPanel Spacing="2">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <SelectableTextBlock x:Name="WorkCommandDisplayLabel" FontFamily="{DynamicResource MonoFont}"
+                                           FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Border x:Name="TerminalPidExitBadge" Grid.Column="1" Classes="badge tabular" VerticalAlignment="Center">
+                        <SelectableTextBlock x:Name="TerminalPidExitLabel" Classes="tabular" FontSize="11" FontWeight="SemiBold" />
+                      </Border>
+                    </Grid>
+                    <SelectableTextBlock x:Name="WorkCommandPreviewMetaLabel" Classes="tabular" FontSize="11"
+                                         Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+
+                <Border x:Name="TerminalTruncationBanner" Grid.Row="1" IsVisible="False" Background="{DynamicResource Blush}"
+                        BorderBrush="{DynamicResource AccentRose}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="8,4">
+                  <TextBlock x:Name="TerminalTruncationLabel" FontSize="11" FontWeight="SemiBold"
+                             Foreground="{DynamicResource AccentRose}" TextWrapping="Wrap"
+                             Text="Output reached bounded byte limit and was truncated cleanly." />
+                </Border>
+
+                <WrapPanel Grid.Row="2" Orientation="Horizontal">
+                  <Button x:Name="RunPreviewedCommandButton" Classes="primary" Content="Run command" FontSize="11"
+                          MinHeight="25" Padding="9,2" Margin="0,0,5,0"
+                          Click="RunPreviewedCommandClicked" AutomationProperties.Name="Run previewed command" />
+                  <Button x:Name="StopRunningCommandButton" Classes="accent" Content="Stop process" FontSize="11"
+                          MinHeight="25" Padding="9,2" IsVisible="False" ToolTip.Tip="Kill child process tree (Esc)"
+                          Click="StopRunningCommandClicked" AutomationProperties.Name="Stop running command process" />
+                </WrapPanel>
+
+                <TextBox x:Name="WorkCommandOutputViewer" Grid.Row="3" IsVisible="False" IsReadOnly="True"
+                         AcceptsReturn="True" TextWrapping="Wrap" FontFamily="{DynamicResource MonoFont}" FontSize="11"
+                         Background="{DynamicResource Paper}" AutomationProperties.Name="Bounded command output" />
+              </Grid>
+            </Grid>
+          </TabItem>
+        </TabControl>
+      </Grid>
+    </Border>
   </Grid>
 </Window>
