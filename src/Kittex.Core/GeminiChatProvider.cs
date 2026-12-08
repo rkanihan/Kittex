@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Kittex.Services;
 using static Kittex.Core.ProviderHttp;
 
 namespace Kittex.Core;
@@ -110,8 +112,26 @@ public sealed class GeminiChatProvider : IChatProvider, IWorkModelProvider
         Authenticate(request, Gemini, key, connection.WorkspaceId);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "gemini-chat",
+            logRequest = request.ToString(),
+            logPayload = JsonNode.Parse(payloadJson),
+            logTimestamp = DateTimeOffset.UtcNow
+        });
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "gemini-chat",
+            logResponse = response.ToString(),
+            logToken = cancellationToken,
+            logTimestamp = DateTimeOffset.UtcNow
+        });
         OriginCredentialGuard.InspectResponseRedirect(normalizedOrigin, endpointUri, response);
 
         var metadata = ExtractHeaderMetadata(connection, response.Headers);
@@ -141,99 +161,115 @@ public sealed class GeminiChatProvider : IChatProvider, IWorkModelProvider
         bool sawAnyCandidate = false;
         bool sawDoneMarker = false;
 
-        while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
+        var requestEvents = new List<JsonElement>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (data == "[DONE]")
+            while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                sawDoneMarker = true;
-                break;
-            }
-
-            using var doc = ParseChunk(data);
-            var root = doc.RootElement;
-
-            var errorElement = GetProperty(root, "error");
-            if (errorElement.ValueKind == JsonValueKind.Object)
-                throw CreateError(Gemini, errorElement);
-
-            var updatedMetadata = RefinePayloadMetadata(metadata, root);
-            if (updatedMetadata != metadata)
-            {
-                metadata = updatedMetadata;
-                PublishMetadata(metadata);
-            }
-
-            var promptFeedback = GetProperty(root, "promptFeedback");
-            if (promptFeedback.ValueKind == JsonValueKind.Object &&
-                !string.IsNullOrWhiteSpace(GetString(promptFeedback, "blockReason")))
-            {
-                throw new ProviderException(
-                    ProviderErrorKind.RequestRejected,
-                    "Gemini blocked the prompt due to safety or policy settings.");
-            }
-
-            var candidates = GetProperty(root, "candidates");
-            if (candidates.ValueKind == JsonValueKind.Array && candidates.GetArrayLength() > 0)
-            {
-                sawAnyCandidate = true;
-                var candidate = candidates[0];
-                var content = GetProperty(candidate, "content");
-                var parts = GetProperty(content, "parts");
-                if (parts.ValueKind == JsonValueKind.Array)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (data == "[DONE]")
                 {
-                    foreach (var part in parts.EnumerateArray())
-                    {
-                        if (GetProperty(part, "thought").ValueKind == JsonValueKind.True)
-                            continue;
+                    sawDoneMarker = true;
+                    break;
+                }
 
-                        if (GetProperty(part, "functionCall").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
-                            GetProperty(part, "executableCode").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+                using var doc = ParseChunk(data);
+                var root = doc.RootElement;
+
+                var errorElement = GetProperty(root, "error");
+                if (errorElement.ValueKind == JsonValueKind.Object)
+                    throw CreateError(Gemini, errorElement);
+
+                var updatedMetadata = RefinePayloadMetadata(metadata, root);
+                if (updatedMetadata != metadata)
+                {
+                    metadata = updatedMetadata;
+                    PublishMetadata(metadata);
+                }
+
+                var promptFeedback = GetProperty(root, "promptFeedback");
+                if (promptFeedback.ValueKind == JsonValueKind.Object &&
+                    !string.IsNullOrWhiteSpace(GetString(promptFeedback, "blockReason")))
+                {
+                    throw new ProviderException(
+                        ProviderErrorKind.RequestRejected,
+                        "Gemini blocked the prompt due to safety or policy settings.");
+                }
+
+                var candidates = GetProperty(root, "candidates");
+                if (candidates.ValueKind == JsonValueKind.Array && candidates.GetArrayLength() > 0)
+                {
+                    sawAnyCandidate = true;
+                    var candidate = candidates[0];
+                    var content = GetProperty(candidate, "content");
+                    var parts = GetProperty(content, "parts");
+                    if (parts.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var part in parts.EnumerateArray())
                         {
+                            if (GetProperty(part, "thought").ValueKind == JsonValueKind.True)
+                                continue;
+
+                            if (GetProperty(part, "functionCall").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                                GetProperty(part, "executableCode").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+                            {
+                                throw new ProviderException(
+                                    ProviderErrorKind.UnsupportedContent,
+                                    "Gemini returned a tool action that this chat does not support.");
+                            }
+
+                            if (GetString(part, "text") is { Length: > 0 } textDelta)
+                                yield return new StreamEvent(textDelta);
+                        }
+                    }
+
+                    string? finishReason = GetString(candidate, "finishReason");
+                    switch (finishReason)
+                    {
+                        case "STOP":
+                            sawStopFinish = true;
+                            break;
+                        case "MAX_TOKENS":
+                            throw new ProviderException(
+                                ProviderErrorKind.Incomplete,
+                                "Gemini stopped before finishing the reply because it reached a token limit.");
+                        case "MALFORMED_FUNCTION_CALL" or "UNEXPECTED_TOOL_CALL":
                             throw new ProviderException(
                                 ProviderErrorKind.UnsupportedContent,
                                 "Gemini returned a tool action that this chat does not support.");
-                        }
-
-                        if (GetString(part, "text") is { Length: > 0 } textDelta)
-                            yield return new StreamEvent(textDelta);
+                        case "SAFETY" or "RECITATION" or "BLOCKLIST" or "PROHIBITED_CONTENT" or "SPII":
+                            throw new ProviderException(
+                                ProviderErrorKind.RequestRejected,
+                                "Gemini stopped the reply due to safety or policy filtering.");
                     }
                 }
 
-                string? finishReason = GetString(candidate, "finishReason");
-                switch (finishReason)
+                var usageMetadata = GetProperty(root, "usageMetadata");
+                if (usageMetadata.ValueKind == JsonValueKind.Object)
                 {
-                    case "STOP":
-                        sawStopFinish = true;
-                        break;
-                    case "MAX_TOKENS":
-                        throw new ProviderException(
-                            ProviderErrorKind.Incomplete,
-                            "Gemini stopped before finishing the reply because it reached a token limit.");
-                    case "MALFORMED_FUNCTION_CALL" or "UNEXPECTED_TOOL_CALL":
-                        throw new ProviderException(
-                            ProviderErrorKind.UnsupportedContent,
-                            "Gemini returned a tool action that this chat does not support.");
-                    case "SAFETY" or "RECITATION" or "BLOCKLIST" or "PROHIBITED_CONTENT" or "SPII":
-                        throw new ProviderException(
-                            ProviderErrorKind.RequestRejected,
-                            "Gemini stopped the reply due to safety or policy filtering.");
+                    long? promptTokens = GetTokenCount(usageMetadata, "promptTokenCount");
+                    long? candidateTokens = GetTokenCount(usageMetadata, "candidatesTokenCount");
+                    if ((promptTokens is not null || candidateTokens is not null) &&
+                        (promptTokens != lastPromptTokens || candidateTokens != lastCandidateTokens))
+                    {
+                        lastPromptTokens = promptTokens ?? lastPromptTokens;
+                        lastCandidateTokens = candidateTokens ?? lastCandidateTokens;
+                        yield return new StreamEvent("", new TokenUsage(lastPromptTokens, lastCandidateTokens));
+                    }
                 }
             }
-
-            var usageMetadata = GetProperty(root, "usageMetadata");
-            if (usageMetadata.ValueKind == JsonValueKind.Object)
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
             {
-                long? promptTokens = GetTokenCount(usageMetadata, "promptTokenCount");
-                long? candidateTokens = GetTokenCount(usageMetadata, "candidatesTokenCount");
-                if ((promptTokens is not null || candidateTokens is not null) &&
-                    (promptTokens != lastPromptTokens || candidateTokens != lastCandidateTokens))
-                {
-                    lastPromptTokens = promptTokens ?? lastPromptTokens;
-                    lastCandidateTokens = candidateTokens ?? lastCandidateTokens;
-                    yield return new StreamEvent("", new TokenUsage(lastPromptTokens, lastCandidateTokens));
-                }
-            }
+                requestId,
+                logSource = "gemini-chat",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                events = requestEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -615,9 +651,32 @@ public sealed class GeminiChatProvider : IChatProvider, IWorkModelProvider
         Authenticate(httpRequest, Gemini, key, connection.WorkspaceId);
         httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "gemini-work",
+            logRequest = request.ToString(),
+            logPayload = JsonNode.Parse(payloadJson),
+            logTimestamp = DateTimeOffset.UtcNow
+        });
+
         using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         OriginCredentialGuard.InspectResponseRedirect(normalizedOrigin, endpointUri, response);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "gemini-work",
+                phase = "response-error",
+                statusCode = (int)response.StatusCode,
+                logTimestamp = DateTimeOffset.UtcNow
+            });
+        }
 
         var metadata = ExtractHeaderMetadata(connection, response.Headers);
         PublishMetadata(metadata);
@@ -648,120 +707,136 @@ public sealed class GeminiChatProvider : IChatProvider, IWorkModelProvider
         bool sawFunctionCall = false;
         int toolCallIndex = 0;
 
-        while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
+        var responseEvents = new List<JsonElement>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (data == "[DONE]")
+            while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                sawDoneMarker = true;
-                break;
-            }
-
-            using var doc = ParseChunk(data);
-            var root = doc.RootElement;
-
-            var errorElement = GetProperty(root, "error");
-            if (errorElement.ValueKind == JsonValueKind.Object)
-                throw CreateError(Gemini, errorElement);
-
-            var updatedMetadata = RefinePayloadMetadata(metadata, root);
-            if (updatedMetadata != metadata)
-            {
-                metadata = updatedMetadata;
-                PublishMetadata(metadata);
-            }
-
-            var promptFeedback = GetProperty(root, "promptFeedback");
-            if (promptFeedback.ValueKind == JsonValueKind.Object &&
-                !string.IsNullOrWhiteSpace(GetString(promptFeedback, "blockReason")))
-            {
-                throw new ProviderException(
-                    ProviderErrorKind.RequestRejected,
-                    "Gemini blocked the prompt due to safety or policy settings.");
-            }
-
-            var candidates = GetProperty(root, "candidates");
-            if (candidates.ValueKind == JsonValueKind.Array && candidates.GetArrayLength() > 0)
-            {
-                sawAnyCandidate = true;
-                var candidate = candidates[0];
-                var content = GetProperty(candidate, "content");
-                var parts = GetProperty(content, "parts");
-                if (parts.ValueKind == JsonValueKind.Array)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (data == "[DONE]")
                 {
-                    foreach (var part in parts.EnumerateArray())
+                    sawDoneMarker = true;
+                    break;
+                }
+
+                using var doc = ParseChunk(data);
+                var root = doc.RootElement;
+
+                var errorElement = GetProperty(root, "error");
+                if (errorElement.ValueKind == JsonValueKind.Object)
+                    throw CreateError(Gemini, errorElement);
+
+                var updatedMetadata = RefinePayloadMetadata(metadata, root);
+                if (updatedMetadata != metadata)
+                {
+                    metadata = updatedMetadata;
+                    PublishMetadata(metadata);
+                }
+
+                var promptFeedback = GetProperty(root, "promptFeedback");
+                if (promptFeedback.ValueKind == JsonValueKind.Object &&
+                    !string.IsNullOrWhiteSpace(GetString(promptFeedback, "blockReason")))
+                {
+                    throw new ProviderException(
+                        ProviderErrorKind.RequestRejected,
+                        "Gemini blocked the prompt due to safety or policy settings.");
+                }
+
+                var candidates = GetProperty(root, "candidates");
+                if (candidates.ValueKind == JsonValueKind.Array && candidates.GetArrayLength() > 0)
+                {
+                    sawAnyCandidate = true;
+                    var candidate = candidates[0];
+                    var content = GetProperty(candidate, "content");
+                    var parts = GetProperty(content, "parts");
+                    if (parts.ValueKind == JsonValueKind.Array)
                     {
-                        var thoughtEl = GetProperty(part, "thought");
-                        bool isThought = thoughtEl.ValueKind == JsonValueKind.True;
-                        if (isThought)
+                        foreach (var part in parts.EnumerateArray())
                         {
-                            if (GetString(part, "text") is { Length: > 0 } thoughtText)
+                            var thoughtEl = GetProperty(part, "thought");
+                            bool isThought = thoughtEl.ValueKind == JsonValueKind.True;
+                            if (isThought)
                             {
-                                yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: thoughtText);
-                            }
-                            continue;
-                        }
-
-                        var fnCall = GetProperty(part, "functionCall");
-                        if (fnCall.ValueKind == JsonValueKind.Object)
-                        {
-                            string? fnName = GetString(fnCall, "name");
-                            if (string.IsNullOrWhiteSpace(fnName))
-                            {
-                                throw new ProviderException(
-                                    ProviderErrorKind.InvalidResponse,
-                                    "Gemini returned a functionCall part without a function name.");
+                                if (GetString(part, "text") is { Length: > 0 } thoughtText)
+                                {
+                                    yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: thoughtText);
+                                }
+                                continue;
                             }
 
-                            string callId = GetString(fnCall, "id") ?? $"gemini_call_{toolCallIndex}";
-                            var argsProp = GetProperty(fnCall, "args");
-                            string argsJson = argsProp.ValueKind == JsonValueKind.Object
-                                ? argsProp.GetRawText()
-                                : "{}";
-                            sawFunctionCall = true;
-                            yield return new WorkModelStreamEvent(
-                                WorkModelEventKind.ToolCall,
-                                ToolCall: new ChatToolCall(callId, fnName!, argsJson, toolCallIndex++));
-                            continue;
-                        }
+                            var fnCall = GetProperty(part, "functionCall");
+                            if (fnCall.ValueKind == JsonValueKind.Object)
+                            {
+                                string? fnName = GetString(fnCall, "name");
+                                if (string.IsNullOrWhiteSpace(fnName))
+                                {
+                                    throw new ProviderException(
+                                        ProviderErrorKind.InvalidResponse,
+                                        "Gemini returned a functionCall part without a function name.");
+                                }
 
-                        if (GetString(part, "text") is { Length: > 0 } textDelta)
-                        {
-                            yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: textDelta);
+                                string callId = GetString(fnCall, "id") ?? $"gemini_call_{toolCallIndex}";
+                                var argsProp = GetProperty(fnCall, "args");
+                                string argsJson = argsProp.ValueKind == JsonValueKind.Object
+                                    ? argsProp.GetRawText()
+                                    : "{}";
+                                sawFunctionCall = true;
+                                yield return new WorkModelStreamEvent(
+                                    WorkModelEventKind.ToolCall,
+                                    ToolCall: new ChatToolCall(callId, fnName!, argsJson, toolCallIndex++));
+                                continue;
+                            }
+
+                            if (GetString(part, "text") is { Length: > 0 } textDelta)
+                            {
+                                yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: textDelta);
+                            }
                         }
+                    }
+
+                    string? finishReason = GetString(candidate, "finishReason");
+                    switch (finishReason)
+                    {
+                        case "STOP" or "TOOL_CALL":
+                            sawStopFinish = true;
+                            break;
+                        case "MAX_TOKENS":
+                            throw new ProviderException(
+                                ProviderErrorKind.Incomplete,
+                                "Gemini stopped before finishing the reply because it reached a token limit.");
+                        case "SAFETY" or "RECITATION" or "BLOCKLIST" or "PROHIBITED_CONTENT" or "SPII":
+                            throw new ProviderException(
+                                ProviderErrorKind.RequestRejected,
+                                "Gemini stopped the reply due to safety or policy filtering.");
                     }
                 }
 
-                string? finishReason = GetString(candidate, "finishReason");
-                switch (finishReason)
+                var usageMetadata = GetProperty(root, "usageMetadata");
+                if (usageMetadata.ValueKind == JsonValueKind.Object)
                 {
-                    case "STOP" or "TOOL_CALL":
-                        sawStopFinish = true;
-                        break;
-                    case "MAX_TOKENS":
-                        throw new ProviderException(
-                            ProviderErrorKind.Incomplete,
-                            "Gemini stopped before finishing the reply because it reached a token limit.");
-                    case "SAFETY" or "RECITATION" or "BLOCKLIST" or "PROHIBITED_CONTENT" or "SPII":
-                        throw new ProviderException(
-                            ProviderErrorKind.RequestRejected,
-                            "Gemini stopped the reply due to safety or policy filtering.");
+                    long? promptTokens = GetTokenCount(usageMetadata, "promptTokenCount");
+                    long? candidateTokens = GetTokenCount(usageMetadata, "candidatesTokenCount");
+                    if ((promptTokens is not null || candidateTokens is not null) &&
+                        (promptTokens != lastPromptTokens || candidateTokens != lastCandidateTokens))
+                    {
+                        lastPromptTokens = promptTokens ?? lastPromptTokens;
+                        lastCandidateTokens = candidateTokens ?? lastCandidateTokens;
+                        yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(lastPromptTokens, lastCandidateTokens));
+                    }
                 }
             }
-
-            var usageMetadata = GetProperty(root, "usageMetadata");
-            if (usageMetadata.ValueKind == JsonValueKind.Object)
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
             {
-                long? promptTokens = GetTokenCount(usageMetadata, "promptTokenCount");
-                long? candidateTokens = GetTokenCount(usageMetadata, "candidatesTokenCount");
-                if ((promptTokens is not null || candidateTokens is not null) &&
-                    (promptTokens != lastPromptTokens || candidateTokens != lastCandidateTokens))
-                {
-                    lastPromptTokens = promptTokens ?? lastPromptTokens;
-                    lastCandidateTokens = candidateTokens ?? lastCandidateTokens;
-                    yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(lastPromptTokens, lastCandidateTokens));
-                }
-            }
+                requestId,
+                logSource = "gemini-work",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                events = responseEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();

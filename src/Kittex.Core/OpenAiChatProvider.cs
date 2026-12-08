@@ -1,9 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Kittex.Services;
 using static Kittex.Core.ProviderHttp;
 
 namespace Kittex.Core;
@@ -68,30 +69,51 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
         var key = ReadKey();
         var input = await BuildInputAsync(connection, capabilities, history, cancellationToken).ConfigureAwait(false);
         string? reasoningEffort = ResolveReasoningEffortWireValue(connection.Model, connection.ThinkingEffort);
+
+        string payloadJson = reasoningEffort is null
+            ? JsonSerializer.Serialize(new
+            {
+                model = connection.Model,
+                input,
+                stream = true,
+                store = false
+            })
+            : JsonSerializer.Serialize(new
+            {
+                model = connection.Model,
+                input,
+                reasoning = new { effort = reasoningEffort },
+                stream = true,
+                store = false
+            });
+
         using var request = new HttpRequestMessage(HttpMethod.Post, ResponsesEndpoint)
         {
-            Content = reasoningEffort is null
-                ? JsonContent.Create(new
-                {
-                    model = connection.Model,
-                    input,
-                    stream = true,
-                    store = false
-                })
-                : JsonContent.Create(new
-                {
-                    model = connection.Model,
-                    input,
-                    reasoning = new { effort = reasoningEffort },
-                    stream = true,
-                    store = false
-                })
+            Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
         };
         Authenticate(request, OpenAi, key);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "openai-chat",
+            logRequest = request.ToString(),
+            logPayload = JsonNode.Parse(payloadJson),
+            logTimestamp = DateTimeOffset.UtcNow
+        });
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "openai-chat",
+            logResponse = response.ToString(),
+            logToken = cancellationToken,
+            logTimestamp = DateTimeOffset.UtcNow
+        });
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -106,43 +128,59 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
         using var reader = CreateEventReader(await OpenStreamAsync(response, cancellationToken).ConfigureAwait(false));
         var sawTextDelta = false;
 
-        while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
+        var requestEvents = new List<JsonElement>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (data == "[DONE]")
-                break;
-
-            var (type, delta, completedText, usage, failure) = ParseEvent(data);
-            if (!sawTextDelta && type == "response.completed" && completedText is { Length: > 0 })
+            while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                yield return new StreamEvent(completedText);
                 cancellationToken.ThrowIfCancellationRequested();
-            }
-            if (usage is not null)
-            {
-                yield return new StreamEvent("", usage);
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-            if (failure is not null)
-                throw failure;
-
-            switch (type)
-            {
-                case "response.output_text.delta":
-                case "response.refusal.delta":
-                    if (delta is { Length: > 0 })
-                    {
-                        sawTextDelta = true;
-                        yield return new StreamEvent(delta);
-                    }
+                if (data == "[DONE]")
                     break;
-                case "response.completed":
-                    yield break;
-                case "response.incomplete":
-                    throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was incomplete.");
-                case "response.cancelled":
-                    throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was cancelled.");
+
+                var (type, delta, completedText, usage, failure) = ParseEvent(data);
+                if (!sawTextDelta && type == "response.completed" && completedText is { Length: > 0 })
+                {
+                    yield return new StreamEvent(completedText);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                if (usage is not null)
+                {
+                    yield return new StreamEvent("", usage);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                if (failure is not null)
+                    throw failure;
+
+                switch (type)
+                {
+                    case "response.output_text.delta":
+                    case "response.refusal.delta":
+                        if (delta is { Length: > 0 })
+                        {
+                            sawTextDelta = true;
+                            yield return new StreamEvent(delta);
+                        }
+                        break;
+                    case "response.completed":
+                        yield break;
+                    case "response.incomplete":
+                        throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was incomplete.");
+                    case "response.cancelled":
+                        throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was cancelled.");
+                }
             }
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "openai-chat",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                events = requestEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -221,17 +259,17 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
                         });
                         break;
                     case ChatAttachmentKind.Text:
-                    {
-                        string extractedText = ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType)
-                            ? await DocumentIngestionService.ExtractAttachmentTextForWireAsync(attachment, bytes, cancellationToken).ConfigureAwait(false)
-                            : ChatAttachmentValidator.DecodeUtf8Text(bytes);
-                        blocks.Add(new
                         {
-                            type = "input_text",
-                            text = $"Attached file ({attachment.FileName}):\n{extractedText}"
-                        });
-                        break;
-                    }
+                            string extractedText = ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType)
+                                ? await DocumentIngestionService.ExtractAttachmentTextForWireAsync(attachment, bytes, cancellationToken).ConfigureAwait(false)
+                                : ChatAttachmentValidator.DecodeUtf8Text(bytes);
+                            blocks.Add(new
+                            {
+                                type = "input_text",
+                                text = $"Attached file ({attachment.FileName}):\n{extractedText}"
+                            });
+                            break;
+                        }
                 }
             }
 
@@ -503,10 +541,32 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
             Authenticate(httpRequest, OpenAi, key);
         httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            loghttpSource = "anthropic-work",
+            loghttpRequest = request.ToString(),
+            logpayload = JsonNode.Parse(payloadJson),
+            loghttpTimestamp = DateTimeOffset.UtcNow
+        });
         using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (normalizedOrigin is not null)
             OriginCredentialGuard.InspectResponseRedirect(normalizedOrigin, endpointUri, response);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "anthropic-work",
+                phase = "response-error",
+                statusCode = (int)response.StatusCode,
+                logTimestamp = DateTimeOffset.UtcNow
+            });
+        }
 
         if (!response.IsSuccessStatusCode)
         {
@@ -525,264 +585,280 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
         bool sawTextDelta = false;
         int fallbackToolIndex = 0;
 
-        while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
+        var responseEvents = new List<JsonElement>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (data == "[DONE]")
+            while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                foreach (var (_, acc) in toolAccumulators)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (data == "[DONE]")
                 {
-                    if (!acc.Emitted && !string.IsNullOrWhiteSpace(acc.Name))
+                    foreach (var (_, acc) in toolAccumulators)
                     {
-                        acc.Emitted = true;
-                        string args = acc.Arguments.Length > 0 ? acc.Arguments.ToString() : "{}";
-                        yield return new WorkModelStreamEvent(
-                            WorkModelEventKind.ToolCall,
-                            ToolCall: new ChatToolCall(acc.CallId ?? $"call_{acc.OutputIndex}", acc.Name!, args, acc.OutputIndex));
-                    }
-                }
-
-                yield return new WorkModelStreamEvent(WorkModelEventKind.Completed);
-                yield break;
-            }
-
-            JsonDocument json;
-            try
-            {
-                json = JsonDocument.Parse(data);
-            }
-            catch (JsonException)
-            {
-                throw new OpenAiChatException(OpenAiChatError.InvalidResponse, "OpenAI sent a malformed response stream event.");
-            }
-
-            using (json)
-            {
-                var root = json.RootElement;
-                string? type = GetString(root, "type");
-                if (string.IsNullOrEmpty(type))
-                    throw new OpenAiChatException(OpenAiChatError.InvalidResponse, "OpenAI sent a malformed response stream event.");
-
-                var respEl = GetProperty(root, "response");
-                switch (type)
-                {
-                    case "response.reasoning_summary_text.delta":
-                    case "response.reasoning_text.delta":
-                    case "response.reasoning.delta":
-                    {
-                        if (GetString(root, "delta") is { Length: > 0 } thinkDelta)
-                        {
-                            yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: thinkDelta);
-                        }
-                        break;
-                    }
-
-                    case "response.output_text.delta":
-                    case "response.refusal.delta":
-                    {
-                        if (GetString(root, "delta") is { Length: > 0 } textDelta)
-                        {
-                            sawTextDelta = true;
-                            yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: textDelta);
-                        }
-                        break;
-                    }
-
-                    case "response.output_item.added":
-                    {
-                        var item = GetProperty(root, "item");
-                        string? itemType = GetString(item, "type");
-                        int outIdx = ReadOutputIndex(root, ref fallbackToolIndex);
-                        if (itemType == "function_call")
-                        {
-                            string? itemId = GetString(item, "id");
-                            string? callId = GetString(item, "call_id") ?? itemId;
-                            string? fnName = GetString(item, "name");
-                            string? initArgs = GetString(item, "arguments");
-                            if (!toolAccumulators.TryGetValue(outIdx, out var acc))
-                            {
-                                acc = new WorkFunctionCallAccumulator { OutputIndex = outIdx };
-                                toolAccumulators[outIdx] = acc;
-                            }
-
-                            if (!string.IsNullOrEmpty(callId))
-                                acc.CallId = callId;
-                            if (!string.IsNullOrEmpty(fnName))
-                                acc.Name = fnName;
-                            if (!string.IsNullOrEmpty(initArgs) && acc.Arguments.Length == 0)
-                                acc.Arguments.Append(initArgs);
-                            if (!string.IsNullOrEmpty(itemId))
-                                itemIdToOutputIndex[itemId] = outIdx;
-                        }
-                        else if (itemType == "reasoning")
-                        {
-                            var summaryArr = GetProperty(item, "summary");
-                            if (summaryArr.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (var sPart in summaryArr.EnumerateArray())
-                                {
-                                    if (GetString(sPart, "text") is { Length: > 0 } sText)
-                                        yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: sText);
-                                }
-                            }
-                        }
-                        break;
-                    }
-
-                    case "response.function_call_arguments.delta":
-                    {
-                        int outIdx = ResolveAccumulatorIndex(root, itemIdToOutputIndex, ref fallbackToolIndex);
-                        if (!toolAccumulators.TryGetValue(outIdx, out var acc))
-                        {
-                            acc = new WorkFunctionCallAccumulator { OutputIndex = outIdx };
-                            toolAccumulators[outIdx] = acc;
-                        }
-
-                        if (GetString(root, "name") is { Length: > 0 } fnName && string.IsNullOrEmpty(acc.Name))
-                            acc.Name = fnName;
-                        if (GetString(root, "call_id") is { Length: > 0 } cid && string.IsNullOrEmpty(acc.CallId))
-                            acc.CallId = cid;
-                        if (GetString(root, "delta") is { Length: > 0 } argDelta)
-                            acc.Arguments.Append(argDelta);
-                        break;
-                    }
-
-                    case "response.function_call_arguments.done":
-                    {
-                        int outIdx = ResolveAccumulatorIndex(root, itemIdToOutputIndex, ref fallbackToolIndex);
-                        if (!toolAccumulators.TryGetValue(outIdx, out var acc))
-                        {
-                            acc = new WorkFunctionCallAccumulator { OutputIndex = outIdx };
-                            toolAccumulators[outIdx] = acc;
-                        }
-
-                        if (GetString(root, "name") is { Length: > 0 } fnName)
-                            acc.Name = fnName;
-                        if (GetString(root, "call_id") is { Length: > 0 } cid)
-                            acc.CallId = cid;
-                        if (GetString(root, "arguments") is { Length: > 0 } fullArgs)
-                        {
-                            acc.Arguments.Clear();
-                            acc.Arguments.Append(fullArgs);
-                        }
-
                         if (!acc.Emitted && !string.IsNullOrWhiteSpace(acc.Name))
                         {
                             acc.Emitted = true;
                             string args = acc.Arguments.Length > 0 ? acc.Arguments.ToString() : "{}";
                             yield return new WorkModelStreamEvent(
                                 WorkModelEventKind.ToolCall,
-                                ToolCall: new ChatToolCall(acc.CallId ?? $"call_{outIdx}", acc.Name!, args, outIdx));
+                                ToolCall: new ChatToolCall(acc.CallId ?? $"call_{acc.OutputIndex}", acc.Name!, args, acc.OutputIndex));
                         }
-                        break;
                     }
 
-                    case "response.output_item.done":
-                    {
-                        var item = GetProperty(root, "item");
-                        if (GetString(item, "type") == "function_call")
-                        {
-                            int outIdx = ResolveAccumulatorIndex(root, itemIdToOutputIndex, ref fallbackToolIndex);
-                            toolAccumulators.TryGetValue(outIdx, out var acc);
-                            if (acc is null || !acc.Emitted)
-                            {
-                                string? callId = GetString(item, "call_id") ?? GetString(item, "id") ?? acc?.CallId ?? $"call_{outIdx}";
-                                string? name = GetString(item, "name") ?? acc?.Name;
-                                string? args = GetString(item, "arguments");
-                                if (string.IsNullOrEmpty(args) && acc is { Arguments.Length: > 0 })
-                                    args = acc.Arguments.ToString();
-                                if (!string.IsNullOrWhiteSpace(name))
-                                {
-                                    if (acc is not null)
-                                        acc.Emitted = true;
-                                    else
-                                        toolAccumulators[outIdx] = new WorkFunctionCallAccumulator { OutputIndex = outIdx, CallId = callId, Name = name, Emitted = true };
+                    yield return new WorkModelStreamEvent(WorkModelEventKind.Completed);
+                    yield break;
+                }
 
-                                    yield return new WorkModelStreamEvent(
-                                        WorkModelEventKind.ToolCall,
-                                        ToolCall: new ChatToolCall(callId!, name!, string.IsNullOrWhiteSpace(args) ? "{}" : args!, outIdx));
+                JsonDocument json;
+                try
+                {
+                    json = JsonDocument.Parse(data);
+                }
+                catch (JsonException)
+                {
+                    throw new OpenAiChatException(OpenAiChatError.InvalidResponse, "OpenAI sent a malformed response stream event.");
+                }
+
+                using (json)
+                {
+                    var root = json.RootElement;
+                    string? type = GetString(root, "type");
+                    if (string.IsNullOrEmpty(type))
+                        throw new OpenAiChatException(OpenAiChatError.InvalidResponse, "OpenAI sent a malformed response stream event.");
+
+                    var respEl = GetProperty(root, "response");
+                    switch (type)
+                    {
+                        case "response.reasoning_summary_text.delta":
+                        case "response.reasoning_text.delta":
+                        case "response.reasoning.delta":
+                            {
+                                if (GetString(root, "delta") is { Length: > 0 } thinkDelta)
+                                {
+                                    yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: thinkDelta);
                                 }
+                                break;
                             }
-                        }
-                        break;
-                    }
 
-                    case "response.completed":
-                    {
-                        var output = GetProperty(respEl, "output");
-                        if (output.ValueKind == JsonValueKind.Array)
-                        {
-                            int idx = 0;
-                            foreach (var item in output.EnumerateArray())
+                        case "response.output_text.delta":
+                        case "response.refusal.delta":
                             {
-                                if (GetString(item, "type") == "function_call")
+                                if (GetString(root, "delta") is { Length: > 0 } textDelta)
                                 {
-                                    bool alreadyEmitted = toolAccumulators.Values.Any(a =>
-                                        a.Emitted &&
-                                        (a.OutputIndex == idx ||
-                                         (!string.IsNullOrEmpty(a.CallId) &&
-                                          (string.Equals(a.CallId, GetString(item, "call_id"), StringComparison.Ordinal) ||
-                                           string.Equals(a.CallId, GetString(item, "id"), StringComparison.Ordinal)))));
-                                    if (!alreadyEmitted)
+                                    sawTextDelta = true;
+                                    yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: textDelta);
+                                }
+                                break;
+                            }
+
+                        case "response.output_item.added":
+                            {
+                                var item = GetProperty(root, "item");
+                                string? itemType = GetString(item, "type");
+                                int outIdx = ReadOutputIndex(root, ref fallbackToolIndex);
+                                if (itemType == "function_call")
+                                {
+                                    string? itemId = GetString(item, "id");
+                                    string? callId = GetString(item, "call_id") ?? itemId;
+                                    string? fnName = GetString(item, "name");
+                                    string? initArgs = GetString(item, "arguments");
+                                    if (!toolAccumulators.TryGetValue(outIdx, out var acc))
                                     {
-                                        string callId = GetString(item, "call_id") ?? GetString(item, "id") ?? $"call_{idx}";
-                                        string? fnName = GetString(item, "name");
-                                        string fnArgs = GetString(item, "arguments") ?? "{}";
-                                        if (!string.IsNullOrWhiteSpace(fnName))
+                                        acc = new WorkFunctionCallAccumulator { OutputIndex = outIdx };
+                                        toolAccumulators[outIdx] = acc;
+                                    }
+
+                                    if (!string.IsNullOrEmpty(callId))
+                                        acc.CallId = callId;
+                                    if (!string.IsNullOrEmpty(fnName))
+                                        acc.Name = fnName;
+                                    if (!string.IsNullOrEmpty(initArgs) && acc.Arguments.Length == 0)
+                                        acc.Arguments.Append(initArgs);
+                                    if (!string.IsNullOrEmpty(itemId))
+                                        itemIdToOutputIndex[itemId] = outIdx;
+                                }
+                                else if (itemType == "reasoning")
+                                {
+                                    var summaryArr = GetProperty(item, "summary");
+                                    if (summaryArr.ValueKind == JsonValueKind.Array)
+                                    {
+                                        foreach (var sPart in summaryArr.EnumerateArray())
                                         {
-                                            toolAccumulators[idx] = new WorkFunctionCallAccumulator { OutputIndex = idx, CallId = callId, Name = fnName, Emitted = true };
-                                            yield return new WorkModelStreamEvent(
-                                                WorkModelEventKind.ToolCall,
-                                                ToolCall: new ChatToolCall(callId, fnName!, string.IsNullOrWhiteSpace(fnArgs) ? "{}" : fnArgs, idx));
+                                            if (GetString(sPart, "text") is { Length: > 0 } sText)
+                                                yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: sText);
                                         }
                                     }
                                 }
-
-                                idx++;
+                                break;
                             }
-                        }
 
-                        foreach (var (_, acc) in toolAccumulators)
-                        {
-                            if (!acc.Emitted && !string.IsNullOrWhiteSpace(acc.Name))
+                        case "response.function_call_arguments.delta":
                             {
-                                acc.Emitted = true;
-                                string args = acc.Arguments.Length > 0 ? acc.Arguments.ToString() : "{}";
-                                yield return new WorkModelStreamEvent(
-                                    WorkModelEventKind.ToolCall,
-                                    ToolCall: new ChatToolCall(acc.CallId ?? $"call_{acc.OutputIndex}", acc.Name!, args, acc.OutputIndex));
+                                int outIdx = ResolveAccumulatorIndex(root, itemIdToOutputIndex, ref fallbackToolIndex);
+                                if (!toolAccumulators.TryGetValue(outIdx, out var acc))
+                                {
+                                    acc = new WorkFunctionCallAccumulator { OutputIndex = outIdx };
+                                    toolAccumulators[outIdx] = acc;
+                                }
+
+                                if (GetString(root, "name") is { Length: > 0 } fnName && string.IsNullOrEmpty(acc.Name))
+                                    acc.Name = fnName;
+                                if (GetString(root, "call_id") is { Length: > 0 } cid && string.IsNullOrEmpty(acc.CallId))
+                                    acc.CallId = cid;
+                                if (GetString(root, "delta") is { Length: > 0 } argDelta)
+                                    acc.Arguments.Append(argDelta);
+                                break;
                             }
-                        }
 
-                        if (!sawTextDelta && ExtractCompletedText(respEl) is { Length: > 0 } completedText)
-                        {
-                            yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: completedText);
-                        }
+                        case "response.function_call_arguments.done":
+                            {
+                                int outIdx = ResolveAccumulatorIndex(root, itemIdToOutputIndex, ref fallbackToolIndex);
+                                if (!toolAccumulators.TryGetValue(outIdx, out var acc))
+                                {
+                                    acc = new WorkFunctionCallAccumulator { OutputIndex = outIdx };
+                                    toolAccumulators[outIdx] = acc;
+                                }
 
-                        if (ReadUsage(respEl) is { } usage)
-                        {
-                            yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: usage);
-                        }
+                                if (GetString(root, "name") is { Length: > 0 } fnName)
+                                    acc.Name = fnName;
+                                if (GetString(root, "call_id") is { Length: > 0 } cid)
+                                    acc.CallId = cid;
+                                if (GetString(root, "arguments") is { Length: > 0 } fullArgs)
+                                {
+                                    acc.Arguments.Clear();
+                                    acc.Arguments.Append(fullArgs);
+                                }
 
-                        yield return new WorkModelStreamEvent(WorkModelEventKind.Completed);
-                        yield break;
-                    }
+                                if (!acc.Emitted && !string.IsNullOrWhiteSpace(acc.Name))
+                                {
+                                    acc.Emitted = true;
+                                    string args = acc.Arguments.Length > 0 ? acc.Arguments.ToString() : "{}";
+                                    yield return new WorkModelStreamEvent(
+                                        WorkModelEventKind.ToolCall,
+                                        ToolCall: new ChatToolCall(acc.CallId ?? $"call_{outIdx}", acc.Name!, args, outIdx));
+                                }
+                                break;
+                            }
 
-                    case "response.incomplete":
-                        throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was incomplete.");
-                    case "response.cancelled":
-                        throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was cancelled.");
-                    case "response.failed":
-                        throw AsOpenAiError(CreateError(OpenAi, GetProperty(respEl, "error")), streaming: true);
-                    case "error":
-                    {
-                        var errorPayload = GetProperty(root, "error");
-                        if (errorPayload.ValueKind != JsonValueKind.Object)
-                            errorPayload = root;
-                        throw AsOpenAiError(CreateError(OpenAi, errorPayload), streaming: true);
+                        case "response.output_item.done":
+                            {
+                                var item = GetProperty(root, "item");
+                                if (GetString(item, "type") == "function_call")
+                                {
+                                    int outIdx = ResolveAccumulatorIndex(root, itemIdToOutputIndex, ref fallbackToolIndex);
+                                    toolAccumulators.TryGetValue(outIdx, out var acc);
+                                    if (acc is null || !acc.Emitted)
+                                    {
+                                        string? callId = GetString(item, "call_id") ?? GetString(item, "id") ?? acc?.CallId ?? $"call_{outIdx}";
+                                        string? name = GetString(item, "name") ?? acc?.Name;
+                                        string? args = GetString(item, "arguments");
+                                        if (string.IsNullOrEmpty(args) && acc is { Arguments.Length: > 0 })
+                                            args = acc.Arguments.ToString();
+                                        if (!string.IsNullOrWhiteSpace(name))
+                                        {
+                                            if (acc is not null)
+                                                acc.Emitted = true;
+                                            else
+                                                toolAccumulators[outIdx] = new WorkFunctionCallAccumulator { OutputIndex = outIdx, CallId = callId, Name = name, Emitted = true };
+
+                                            yield return new WorkModelStreamEvent(
+                                                WorkModelEventKind.ToolCall,
+                                                ToolCall: new ChatToolCall(callId!, name!, string.IsNullOrWhiteSpace(args) ? "{}" : args!, outIdx));
+                                        }
+                                    }
+                                }
+                                break;
+                            }
+
+                        case "response.completed":
+                            {
+                                var output = GetProperty(respEl, "output");
+                                if (output.ValueKind == JsonValueKind.Array)
+                                {
+                                    int idx = 0;
+                                    foreach (var item in output.EnumerateArray())
+                                    {
+                                        if (GetString(item, "type") == "function_call")
+                                        {
+                                            bool alreadyEmitted = toolAccumulators.Values.Any(a =>
+                                                a.Emitted &&
+                                                (a.OutputIndex == idx ||
+                                                (!string.IsNullOrEmpty(a.CallId) &&
+                                                (string.Equals(a.CallId, GetString(item, "call_id"), StringComparison.Ordinal) ||
+                                                string.Equals(a.CallId, GetString(item, "id"), StringComparison.Ordinal)))));
+                                            if (!alreadyEmitted)
+                                            {
+                                                string callId = GetString(item, "call_id") ?? GetString(item, "id") ?? $"call_{idx}";
+                                                string? fnName = GetString(item, "name");
+                                                string fnArgs = GetString(item, "arguments") ?? "{}";
+                                                if (!string.IsNullOrWhiteSpace(fnName))
+                                                {
+                                                    toolAccumulators[idx] = new WorkFunctionCallAccumulator { OutputIndex = idx, CallId = callId, Name = fnName, Emitted = true };
+                                                    yield return new WorkModelStreamEvent(
+                                                        WorkModelEventKind.ToolCall,
+                                                        ToolCall: new ChatToolCall(callId, fnName!, string.IsNullOrWhiteSpace(fnArgs) ? "{}" : fnArgs, idx));
+                                                }
+                                            }
+                                        }
+
+                                        idx++;
+                                    }
+                                }
+
+                                foreach (var (_, acc) in toolAccumulators)
+                                {
+                                    if (!acc.Emitted && !string.IsNullOrWhiteSpace(acc.Name))
+                                    {
+                                        acc.Emitted = true;
+                                        string args = acc.Arguments.Length > 0 ? acc.Arguments.ToString() : "{}";
+                                        yield return new WorkModelStreamEvent(
+                                            WorkModelEventKind.ToolCall,
+                                            ToolCall: new ChatToolCall(acc.CallId ?? $"call_{acc.OutputIndex}", acc.Name!, args, acc.OutputIndex));
+                                    }
+                                }
+
+                                if (!sawTextDelta && ExtractCompletedText(respEl) is { Length: > 0 } completedText)
+                                {
+                                    yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: completedText);
+                                }
+
+                                if (ReadUsage(respEl) is { } usage)
+                                {
+                                    yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: usage);
+                                }
+
+                                yield return new WorkModelStreamEvent(WorkModelEventKind.Completed);
+                                yield break;
+                            }
+
+                        case "response.incomplete":
+                            throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was incomplete.");
+                        case "response.cancelled":
+                            throw new OpenAiChatException(OpenAiChatError.Incomplete, "OpenAI reported that the response was cancelled.");
+                        case "response.failed":
+                            throw AsOpenAiError(CreateError(OpenAi, GetProperty(respEl, "error")), streaming: true);
+                        case "error":
+                            {
+                                var errorPayload = GetProperty(root, "error");
+                                if (errorPayload.ValueKind != JsonValueKind.Object)
+                                    errorPayload = root;
+                                throw AsOpenAiError(CreateError(OpenAi, errorPayload), streaming: true);
+                            }
                     }
                 }
             }
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "openai-work",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                events = responseEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();

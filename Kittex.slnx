@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="src/Kittex.Services/Kittex.Services.csproj" />
   <Project Path="src/Kittex.Core/Kittex.Core.csproj" />
   <Project Path="src/Kittex.DocumentWorker/Kittex.DocumentWorker.csproj" />
   <Project Path="src/Kittex.PluginHost/Kittex.PluginHost.csproj" />

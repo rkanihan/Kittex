@@ -31,7 +31,12 @@ namespace Kittex.Services
                         Encoding.UTF8,
                         "application/json");
 
-                    await _client.PostAsync(Endpoint, content);
+                    using var response = await _client.PostAsync(Endpoint, content);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        System.Diagnostics.Debug.WriteLine(
+                            $"[BackgroundLogService] Server returned {(int)response.StatusCode}");
+                    }
                 }
                 catch
                 {

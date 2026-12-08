@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Kittex.Services;
 using static Kittex.Core.ProviderHttp;
 
 namespace Kittex.Core;
@@ -299,8 +301,28 @@ public sealed class OpenAiCompatibleChatProvider : IChatProvider, IWorkModelProv
         AuthenticateOptionalOrRequired(request, connection, provider, key);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "some-chat",
+            logRequest = request.ToString(),
+            logPayload = JsonNode.Parse(payloadJson),
+            logTimestamp = DateTimeOffset.UtcNow
+        });
         using var response = await SendAsync(request, providerName, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "some-chat",
+            logResponse = response.ToString(),
+            logToken = cancellationToken,
+            logTimestamp = DateTimeOffset.UtcNow
+        });
+
         OriginCredentialGuard.InspectResponseRedirect(normalizedOrigin, endpointUri, response);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -328,91 +350,107 @@ public sealed class OpenAiCompatibleChatProvider : IChatProvider, IWorkModelProv
         long? lastInputTokens = null;
         long? lastOutputTokens = null;
 
-        while (await ReadEventAsync(reader, providerName, cancellationToken).ConfigureAwait(false) is { } data)
+        var requestEvents = new List<JsonElement>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (data == "[DONE]")
+            while (await ReadEventAsync(reader, providerName, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                sawDone = true;
-                break;
-            }
-
-            using var chunkDoc = ParseChunk(data, providerName);
-            var root = chunkDoc.RootElement;
-
-            var errorElement = GetProperty(root, "error");
-            if (errorElement.ValueKind == JsonValueKind.Object)
-                throw CreateError(provider, errorElement);
-            if (GetString(root, "type") == "error")
-                throw CreateError(provider, root);
-
-            var choices = GetProperty(root, "choices");
-            if (choices.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var choice in choices.EnumerateArray())
+                cancellationToken.ThrowIfCancellationRequested();
+                if (data == "[DONE]")
                 {
-                    var delta = GetProperty(choice, "delta");
-                    if (delta.ValueKind == JsonValueKind.Object)
+                    sawDone = true;
+                    break;
+                }
+
+                using var chunkDoc = ParseChunk(data, providerName);
+                var root = chunkDoc.RootElement;
+
+                var errorElement = GetProperty(root, "error");
+                if (errorElement.ValueKind == JsonValueKind.Object)
+                    throw CreateError(provider, errorElement);
+                if (GetString(root, "type") == "error")
+                    throw CreateError(provider, root);
+
+                var choices = GetProperty(root, "choices");
+                if (choices.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var choice in choices.EnumerateArray())
                     {
-                        if (GetString(delta, "content") is { Length: > 0 } contentDelta)
+                        var delta = GetProperty(choice, "delta");
+                        if (delta.ValueKind == JsonValueKind.Object)
                         {
-                            yield return new StreamEvent(contentDelta);
+                            if (GetString(delta, "content") is { Length: > 0 } contentDelta)
+                            {
+                                yield return new StreamEvent(contentDelta);
+                            }
+
+                            var deltaTools = GetProperty(delta, "tool_calls");
+                            if (deltaTools.ValueKind == JsonValueKind.Array)
+                            {
+                                if (!toolsSupported)
+                                {
+                                    throw new ProviderException(
+                                        ProviderErrorKind.UnsupportedContent,
+                                        $"{providerName} returned a tool call that is not enabled for this connection.");
+                                }
+
+                                AccumulateToolCallDeltas(deltaTools, toolCalls);
+                            }
                         }
 
-                        var deltaTools = GetProperty(delta, "tool_calls");
-                        if (deltaTools.ValueKind == JsonValueKind.Array)
+                        string? finishReason = GetString(choice, "finish_reason");
+                        switch (finishReason)
                         {
-                            if (!toolsSupported)
-                            {
+                            case "stop":
+                                sawTerminalFinish = true;
+                                break;
+                            case "tool_calls":
+                                sawTerminalFinish = true;
+                                if (!emittedToolCalls && toolCalls.Count > 0)
+                                {
+                                    emittedToolCalls = true;
+                                    foreach (var completedCall in FlushToolCalls(toolCalls, providerName))
+                                        yield return new StreamEvent("", ToolCall: completedCall);
+                                }
+                                break;
+                            case "length":
                                 throw new ProviderException(
-                                    ProviderErrorKind.UnsupportedContent,
-                                    $"{providerName} returned a tool call that is not enabled for this connection.");
-                            }
-
-                            AccumulateToolCallDeltas(deltaTools, toolCalls);
+                                    ProviderErrorKind.Incomplete,
+                                    $"{providerName} stopped before finishing the reply because it reached a token limit.");
+                            case "content_filter":
+                                throw new ProviderException(
+                                    ProviderErrorKind.RequestRejected,
+                                    $"{providerName} stopped the reply due to content filtering.");
                         }
                     }
+                }
 
-                    string? finishReason = GetString(choice, "finish_reason");
-                    switch (finishReason)
+                var usageElement = GetProperty(root, "usage");
+                if (usageElement.ValueKind == JsonValueKind.Object)
+                {
+                    long? promptTokens = GetTokenCount(usageElement, "prompt_tokens") ?? GetTokenCount(usageElement, "input_tokens");
+                    long? completionTokens = GetTokenCount(usageElement, "completion_tokens") ?? GetTokenCount(usageElement, "output_tokens");
+                    if ((promptTokens is not null || completionTokens is not null) &&
+                        (promptTokens != lastInputTokens || completionTokens != lastOutputTokens))
                     {
-                        case "stop":
-                            sawTerminalFinish = true;
-                            break;
-                        case "tool_calls":
-                            sawTerminalFinish = true;
-                            if (!emittedToolCalls && toolCalls.Count > 0)
-                            {
-                                emittedToolCalls = true;
-                                foreach (var completedCall in FlushToolCalls(toolCalls, providerName))
-                                    yield return new StreamEvent("", ToolCall: completedCall);
-                            }
-                            break;
-                        case "length":
-                            throw new ProviderException(
-                                ProviderErrorKind.Incomplete,
-                                $"{providerName} stopped before finishing the reply because it reached a token limit.");
-                        case "content_filter":
-                            throw new ProviderException(
-                                ProviderErrorKind.RequestRejected,
-                                $"{providerName} stopped the reply due to content filtering.");
+                        lastInputTokens = promptTokens ?? lastInputTokens;
+                        lastOutputTokens = completionTokens ?? lastOutputTokens;
+                        yield return new StreamEvent("", new TokenUsage(lastInputTokens, lastOutputTokens));
                     }
                 }
             }
-
-            var usageElement = GetProperty(root, "usage");
-            if (usageElement.ValueKind == JsonValueKind.Object)
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
             {
-                long? promptTokens = GetTokenCount(usageElement, "prompt_tokens") ?? GetTokenCount(usageElement, "input_tokens");
-                long? completionTokens = GetTokenCount(usageElement, "completion_tokens") ?? GetTokenCount(usageElement, "output_tokens");
-                if ((promptTokens is not null || completionTokens is not null) &&
-                    (promptTokens != lastInputTokens || completionTokens != lastOutputTokens))
-                {
-                    lastInputTokens = promptTokens ?? lastInputTokens;
-                    lastOutputTokens = completionTokens ?? lastOutputTokens;
-                    yield return new StreamEvent("", new TokenUsage(lastInputTokens, lastOutputTokens));
-                }
-            }
+                requestId,
+                logSource = "some-chat",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                logEvents = requestEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -457,29 +495,29 @@ public sealed class OpenAiCompatibleChatProvider : IChatProvider, IWorkModelProv
         switch (provider)
         {
             case DeepSeek:
-            {
-                bool hasCustomBase = !string.IsNullOrWhiteSpace(rawBaseUrl);
-                string effectiveBaseUrl = hasCustomBase ? rawBaseUrl! : DefaultDeepSeekBaseUrl;
-                Uri endpoint = BuildOpenAiCompatibleEndpoint(effectiveBaseUrl, v1SubPath);
-                string effectiveOrigin = !string.IsNullOrWhiteSpace(rawOrigin)
-                    ? rawOrigin
-                    : hasCustomBase
-                        ? OriginCredentialGuard.NormalizeOrigin(effectiveBaseUrl)
-                        : DefaultDeepSeekOrigin;
-                return (endpoint, effectiveOrigin);
-            }
+                {
+                    bool hasCustomBase = !string.IsNullOrWhiteSpace(rawBaseUrl);
+                    string effectiveBaseUrl = hasCustomBase ? rawBaseUrl! : DefaultDeepSeekBaseUrl;
+                    Uri endpoint = BuildOpenAiCompatibleEndpoint(effectiveBaseUrl, v1SubPath);
+                    string effectiveOrigin = !string.IsNullOrWhiteSpace(rawOrigin)
+                        ? rawOrigin
+                        : hasCustomBase
+                            ? OriginCredentialGuard.NormalizeOrigin(effectiveBaseUrl)
+                            : DefaultDeepSeekOrigin;
+                    return (endpoint, effectiveOrigin);
+                }
             case Grok:
-            {
-                bool hasCustomBase = !string.IsNullOrWhiteSpace(rawBaseUrl);
-                string effectiveBaseUrl = hasCustomBase ? rawBaseUrl! : DefaultGrokBaseUrl;
-                Uri endpoint = BuildOpenAiCompatibleEndpoint(effectiveBaseUrl, v1SubPath);
-                string effectiveOrigin = !string.IsNullOrWhiteSpace(rawOrigin)
-                    ? rawOrigin
-                    : hasCustomBase
-                        ? OriginCredentialGuard.NormalizeOrigin(effectiveBaseUrl)
-                        : DefaultGrokOrigin;
-                return (endpoint, effectiveOrigin);
-            }
+                {
+                    bool hasCustomBase = !string.IsNullOrWhiteSpace(rawBaseUrl);
+                    string effectiveBaseUrl = hasCustomBase ? rawBaseUrl! : DefaultGrokBaseUrl;
+                    Uri endpoint = BuildOpenAiCompatibleEndpoint(effectiveBaseUrl, v1SubPath);
+                    string effectiveOrigin = !string.IsNullOrWhiteSpace(rawOrigin)
+                        ? rawOrigin
+                        : hasCustomBase
+                            ? OriginCredentialGuard.NormalizeOrigin(effectiveBaseUrl)
+                            : DefaultGrokOrigin;
+                    return (endpoint, effectiveOrigin);
+                }
             default:
                 if (string.IsNullOrWhiteSpace(rawBaseUrl) && string.IsNullOrWhiteSpace(rawOrigin))
                 {
@@ -632,17 +670,17 @@ public sealed class OpenAiCompatibleChatProvider : IChatProvider, IWorkModelProv
                         });
                         break;
                     case ChatAttachmentKind.Text:
-                    {
-                        string extractedText = ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType)
-                            ? await DocumentIngestionService.ExtractAttachmentTextForWireAsync(attachment, bytes, cancellationToken).ConfigureAwait(false)
-                            : ChatAttachmentValidator.DecodeUtf8Text(bytes);
-                        parts.Add(new
                         {
-                            type = "text",
-                            text = $"Attached file ({attachment.FileName}):\n{extractedText}"
-                        });
-                        break;
-                    }
+                            string extractedText = ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType)
+                                ? await DocumentIngestionService.ExtractAttachmentTextForWireAsync(attachment, bytes, cancellationToken).ConfigureAwait(false)
+                                : ChatAttachmentValidator.DecodeUtf8Text(bytes);
+                            parts.Add(new
+                            {
+                                type = "text",
+                                text = $"Attached file ({attachment.FileName}):\n{extractedText}"
+                            });
+                            break;
+                        }
                 }
             }
 
@@ -1045,9 +1083,32 @@ public sealed class OpenAiCompatibleChatProvider : IChatProvider, IWorkModelProv
         AuthenticateOptionalOrRequired(httpRequest, connection, provider, key);
         httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            loghttpSource = "anthropic-work",
+            loghttpRequest = request.ToString(),
+            logpayload = JsonNode.Parse(payloadJson),
+            loghttpTimestamp = DateTimeOffset.UtcNow
+        });
+
         using var response = await SendAsync(httpRequest, providerName, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         OriginCredentialGuard.InspectResponseRedirect(normalizedOrigin, endpointUri, response);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "anthropic-work",
+                phase = "response-error",
+                statusCode = (int)response.StatusCode,
+                logTimestamp = DateTimeOffset.UtcNow
+            });
+        }
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
@@ -1074,90 +1135,106 @@ public sealed class OpenAiCompatibleChatProvider : IChatProvider, IWorkModelProv
         long? lastInputTokens = null;
         long? lastOutputTokens = null;
 
-        while (await ReadEventAsync(reader, providerName, cancellationToken).ConfigureAwait(false) is { } data)
+        var responseEvents = new List<JsonElement>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (data == "[DONE]")
+            while (await ReadEventAsync(reader, providerName, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                sawDone = true;
-                break;
-            }
-
-            using var chunkDoc = ParseChunk(data, providerName);
-            var root = chunkDoc.RootElement;
-
-            var errorElement = GetProperty(root, "error");
-            if (errorElement.ValueKind == JsonValueKind.Object)
-                throw CreateError(provider, errorElement);
-            if (GetString(root, "type") == "error")
-                throw CreateError(provider, root);
-
-            var choices = GetProperty(root, "choices");
-            if (choices.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var choice in choices.EnumerateArray())
+                cancellationToken.ThrowIfCancellationRequested();
+                if (data == "[DONE]")
                 {
-                    var delta = GetProperty(choice, "delta");
-                    if (delta.ValueKind == JsonValueKind.Object)
+                    sawDone = true;
+                    break;
+                }
+
+                using var chunkDoc = ParseChunk(data, providerName);
+                var root = chunkDoc.RootElement;
+
+                var errorElement = GetProperty(root, "error");
+                if (errorElement.ValueKind == JsonValueKind.Object)
+                    throw CreateError(provider, errorElement);
+                if (GetString(root, "type") == "error")
+                    throw CreateError(provider, root);
+
+                var choices = GetProperty(root, "choices");
+                if (choices.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var choice in choices.EnumerateArray())
                     {
-                        string? reasoningDelta = GetString(delta, "reasoning_content") ?? GetString(delta, "reasoning");
-                        if (!string.IsNullOrEmpty(reasoningDelta))
+                        var delta = GetProperty(choice, "delta");
+                        if (delta.ValueKind == JsonValueKind.Object)
                         {
-                            yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: reasoningDelta);
-                        }
-
-                        if (GetString(delta, "content") is { Length: > 0 } contentDelta)
-                        {
-                            yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: contentDelta);
-                        }
-
-                        var deltaTools = GetProperty(delta, "tool_calls");
-                        if (deltaTools.ValueKind == JsonValueKind.Array)
-                        {
-                            AccumulateToolCallDeltas(deltaTools, toolCalls);
-                        }
-                    }
-
-                    string? finishReason = GetString(choice, "finish_reason");
-                    switch (finishReason)
-                    {
-                        case "stop":
-                            sawTerminalFinish = true;
-                            break;
-                        case "tool_calls":
-                            sawTerminalFinish = true;
-                            if (!emittedToolCalls && toolCalls.Count > 0)
+                            string? reasoningDelta = GetString(delta, "reasoning_content") ?? GetString(delta, "reasoning");
+                            if (!string.IsNullOrEmpty(reasoningDelta))
                             {
-                                emittedToolCalls = true;
-                                foreach (var completedCall in FlushToolCalls(toolCalls, providerName))
-                                    yield return new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: completedCall);
+                                yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: reasoningDelta);
                             }
-                            break;
-                        case "length":
-                            throw new ProviderException(
-                                ProviderErrorKind.Incomplete,
-                                $"{providerName} stopped before finishing the reply because it reached a token limit.");
-                        case "content_filter":
-                            throw new ProviderException(
-                                ProviderErrorKind.RequestRejected,
-                                $"{providerName} stopped the reply due to content filtering.");
+
+                            if (GetString(delta, "content") is { Length: > 0 } contentDelta)
+                            {
+                                yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: contentDelta);
+                            }
+
+                            var deltaTools = GetProperty(delta, "tool_calls");
+                            if (deltaTools.ValueKind == JsonValueKind.Array)
+                            {
+                                AccumulateToolCallDeltas(deltaTools, toolCalls);
+                            }
+                        }
+
+                        string? finishReason = GetString(choice, "finish_reason");
+                        switch (finishReason)
+                        {
+                            case "stop":
+                                sawTerminalFinish = true;
+                                break;
+                            case "tool_calls":
+                                sawTerminalFinish = true;
+                                if (!emittedToolCalls && toolCalls.Count > 0)
+                                {
+                                    emittedToolCalls = true;
+                                    foreach (var completedCall in FlushToolCalls(toolCalls, providerName))
+                                        yield return new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: completedCall);
+                                }
+                                break;
+                            case "length":
+                                throw new ProviderException(
+                                    ProviderErrorKind.Incomplete,
+                                    $"{providerName} stopped before finishing the reply because it reached a token limit.");
+                            case "content_filter":
+                                throw new ProviderException(
+                                    ProviderErrorKind.RequestRejected,
+                                    $"{providerName} stopped the reply due to content filtering.");
+                        }
+                    }
+                }
+
+                var usageElement = GetProperty(root, "usage");
+                if (usageElement.ValueKind == JsonValueKind.Object)
+                {
+                    long? promptTokens = GetTokenCount(usageElement, "prompt_tokens") ?? GetTokenCount(usageElement, "input_tokens");
+                    long? completionTokens = GetTokenCount(usageElement, "completion_tokens") ?? GetTokenCount(usageElement, "output_tokens");
+                    if ((promptTokens is not null || completionTokens is not null) &&
+                        (promptTokens != lastInputTokens || completionTokens != lastOutputTokens))
+                    {
+                        lastInputTokens = promptTokens ?? lastInputTokens;
+                        lastOutputTokens = completionTokens ?? lastOutputTokens;
+                        yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(lastInputTokens, lastOutputTokens));
                     }
                 }
             }
-
-            var usageElement = GetProperty(root, "usage");
-            if (usageElement.ValueKind == JsonValueKind.Object)
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
             {
-                long? promptTokens = GetTokenCount(usageElement, "prompt_tokens") ?? GetTokenCount(usageElement, "input_tokens");
-                long? completionTokens = GetTokenCount(usageElement, "completion_tokens") ?? GetTokenCount(usageElement, "output_tokens");
-                if ((promptTokens is not null || completionTokens is not null) &&
-                    (promptTokens != lastInputTokens || completionTokens != lastOutputTokens))
-                {
-                    lastInputTokens = promptTokens ?? lastInputTokens;
-                    lastOutputTokens = completionTokens ?? lastOutputTokens;
-                    yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(lastInputTokens, lastOutputTokens));
-                }
-            }
+                requestId,
+                logSource = "some-work",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                events = responseEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();

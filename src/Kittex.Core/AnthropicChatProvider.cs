@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Kittex.Services;
 using static Kittex.Core.ProviderHttp;
 
 namespace Kittex.Core;
@@ -41,39 +43,60 @@ public sealed class AnthropicChatProvider(HttpClient client, Func<string?> readK
         var key = ReadKey(cancellationToken);
         var messages = await BuildMessagesAsync(connection, capabilities, history, cancellationToken).ConfigureAwait(false);
         var (emitDisabled, budgetTokens, maxOutTokens) = ResolveThinkingConfig(connection.Model, connection.ThinkingEffort);
-        using var request = new HttpRequestMessage(HttpMethod.Post, MessagesEndpoint)
-        {
-            Content = emitDisabled
-                ? JsonContent.Create(new
+
+        string payloadJson = emitDisabled
+            ? JsonSerializer.Serialize(new
+            {
+                model = connection.Model,
+                messages,
+                max_tokens = maxOutTokens,
+                thinking = new { type = "disabled" },
+                stream = true
+            })
+            : budgetTokens > 0
+                ? JsonSerializer.Serialize(new
                 {
                     model = connection.Model,
                     messages,
                     max_tokens = maxOutTokens,
-                    thinking = new { type = "disabled" },
+                    thinking = new { type = "enabled", budget_tokens = budgetTokens },
                     stream = true
                 })
-                : budgetTokens > 0
-                    ? JsonContent.Create(new
-                    {
-                        model = connection.Model,
-                        messages,
-                        max_tokens = maxOutTokens,
-                        thinking = new { type = "enabled", budget_tokens = budgetTokens },
-                        stream = true
-                    })
-                    : JsonContent.Create(new
-                    {
-                        model = connection.Model,
-                        messages,
-                        max_tokens = MaxOutputTokens,
-                        stream = true
-                    })
+                : JsonSerializer.Serialize(new
+                {
+                    model = connection.Model,
+                    messages,
+                    max_tokens = MaxOutputTokens,
+                    stream = true
+                });
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, MessagesEndpoint)
+        {
+            Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
         };
         Authenticate(request, Anthropic, key, connection.WorkspaceId);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "anthropic-chat",
+            logRequest = request.ToString(),
+            logPayload = JsonNode.Parse(payloadJson),
+            logTimestamp = DateTimeOffset.UtcNow
+        });
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            logSource = "anthropic-chat",
+            logResponse = response.ToString(),
+            logToken = cancellationToken,
+            logTimestamp = DateTimeOffset.UtcNow
+        });
         if (response.StatusCode == HttpStatusCode.NotFound)
             throw new ProviderServiceException(ProviderErrorKind.RequestRejected, "Anthropic could not find the selected model or workspace.");
         if (!response.IsSuccessStatusCode)
@@ -87,77 +110,94 @@ public sealed class AnthropicChatProvider(HttpClient client, Func<string?> readK
         long? cacheRead = null;
         long? output = null;
         string? stopReason = null;
-        while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var payload = ParseEvent(data);
-            var root = payload.RootElement;
-            var usage = default(JsonElement);
-            var type = GetString(root, "type");
-            switch (type)
-            {
-                case "content_block_start":
-                    var block = GetProperty(root, "content_block");
-                    string? chatBlockType = GetString(block, "type");
-                    if (chatBlockType is "tool_use" or "server_tool_use" or "mcp_tool_use")
-                        throw UnsupportedContent();
-                    if (chatBlockType is "thinking" or "redacted_thinking")
-                        break;
-                    if (chatBlockType == "text" && GetString(block, "text") is { Length: > 0 } initialText)
-                        yield return new StreamEvent(initialText);
-                    break;
-                case "content_block_delta":
-                    var delta = GetProperty(root, "delta");
-                    switch (GetString(delta, "type"))
-                    {
-                        case "text_delta":
-                            string text = GetString(delta, "text") ?? throw MalformedEvent();
-                            if (text.Length > 0)
-                                yield return new StreamEvent(text);
-                            break;
-                        case "thinking_delta":
-                        case "signature_delta":
-                            break;
-                        case "input_json_delta":
-                            throw UnsupportedContent();
-                        case null:
-                            throw MalformedEvent();
-                    }
-                    break;
-                case "message_start":
-                    usage = GetProperty(GetProperty(root, "message"), "usage");
-                    break;
-                case "message_delta":
-                    stopReason = GetString(GetProperty(root, "delta"), "stop_reason") ?? stopReason;
-                    usage = GetProperty(root, "usage");
-                    break;
-                case "message_stop":
-                    if (stopReason is "max_tokens" or "model_context_window_exceeded")
-                        throw new ProviderServiceException(ProviderErrorKind.Incomplete, "Anthropic stopped before finishing the reply because it reached a token limit.");
-                    if (stopReason is "tool_use" or "pause_turn")
-                        throw UnsupportedContent();
-                    yield break;
-                case "error":
-                    throw CreateError(Anthropic, GetProperty(root, "error"));
-                case null or "":
-                    throw MalformedEvent();
-            }
 
-            if (usage.ValueKind == JsonValueKind.Object)
+        var requestEvents = new List<JsonElement>();
+        try
+        {
+            while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                var previous = (input, cacheCreation, cacheRead, output);
-                input = GetTokenCount(usage, "input_tokens") ?? input;
-                cacheCreation = GetTokenCount(usage, "cache_creation_input_tokens") ?? cacheCreation;
-                cacheRead = GetTokenCount(usage, "cache_read_input_tokens") ?? cacheRead;
-                if (type == "message_delta")
-                    output = GetTokenCount(usage, "output_tokens") ?? output;
-                if (previous != (input, cacheCreation, cacheRead, output))
+                cancellationToken.ThrowIfCancellationRequested();
+                using var payload = ParseEvent(data);
+                var root = payload.RootElement;
+                var usage = default(JsonElement);
+                var type = GetString(root, "type");
+                switch (type)
                 {
-                    long? totalInput = GetTotalInput(input, cacheCreation, cacheRead);
-                    if (totalInput is not null || output is not null)
-                        yield return new StreamEvent("", new TokenUsage(totalInput, output));
+                    case "content_block_start":
+                        var block = GetProperty(root, "content_block");
+                        string? chatBlockType = GetString(block, "type");
+                        if (chatBlockType is "tool_use" or "server_tool_use" or "mcp_tool_use")
+                            throw UnsupportedContent();
+                        if (chatBlockType is "thinking" or "redacted_thinking")
+                            break;
+                        if (chatBlockType == "text" && GetString(block, "text") is { Length: > 0 } initialText)
+                            yield return new StreamEvent(initialText);
+                        break;
+                    case "content_block_delta":
+                        var delta = GetProperty(root, "delta");
+                        switch (GetString(delta, "type"))
+                        {
+                            case "text_delta":
+                                string text = GetString(delta, "text") ?? throw MalformedEvent();
+                                if (text.Length > 0)
+                                    yield return new StreamEvent(text);
+                                break;
+                            case "thinking_delta":
+                            case "signature_delta":
+                                break;
+                            case "input_json_delta":
+                                throw UnsupportedContent();
+                            case null:
+                                throw MalformedEvent();
+                        }
+                        break;
+                    case "message_start":
+                        usage = GetProperty(GetProperty(root, "message"), "usage");
+                        break;
+                    case "message_delta":
+                        stopReason = GetString(GetProperty(root, "delta"), "stop_reason") ?? stopReason;
+                        usage = GetProperty(root, "usage");
+                        break;
+                    case "message_stop":
+                        if (stopReason is "max_tokens" or "model_context_window_exceeded")
+                            throw new ProviderServiceException(ProviderErrorKind.Incomplete, "Anthropic stopped before finishing the reply because it reached a token limit.");
+                        if (stopReason is "tool_use" or "pause_turn")
+                            throw UnsupportedContent();
+                        yield break;
+                    case "error":
+                        throw CreateError(Anthropic, GetProperty(root, "error"));
+                    case null or "":
+                        throw MalformedEvent();
+                }
+
+                if (usage.ValueKind == JsonValueKind.Object)
+                {
+                    var previous = (input, cacheCreation, cacheRead, output);
+                    input = GetTokenCount(usage, "input_tokens") ?? input;
+                    cacheCreation = GetTokenCount(usage, "cache_creation_input_tokens") ?? cacheCreation;
+                    cacheRead = GetTokenCount(usage, "cache_read_input_tokens") ?? cacheRead;
+                    if (type == "message_delta")
+                        output = GetTokenCount(usage, "output_tokens") ?? output;
+                    if (previous != (input, cacheCreation, cacheRead, output))
+                    {
+                        long? totalInput = GetTotalInput(input, cacheCreation, cacheRead);
+                        if (totalInput is not null || output is not null)
+                            yield return new StreamEvent("", new TokenUsage(totalInput, output));
+                    }
                 }
             }
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "anthropic-chat",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                events = requestEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -253,23 +293,23 @@ public sealed class AnthropicChatProvider(HttpClient client, Func<string?> readK
                         });
                         break;
                     case ChatAttachmentKind.Text:
-                    {
-                        string extractedText = ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType)
-                            ? await DocumentIngestionService.ExtractAttachmentTextForWireAsync(attachment, bytes, cancellationToken).ConfigureAwait(false)
-                            : ChatAttachmentValidator.DecodeUtf8Text(bytes);
-                        blocks.Add(new
                         {
-                            type = "document",
-                            title = attachment.FileName,
-                            source = new
+                            string extractedText = ChatAttachmentValidator.IsOfficeOpenXmlMediaType(attachment.MediaType)
+                                ? await DocumentIngestionService.ExtractAttachmentTextForWireAsync(attachment, bytes, cancellationToken).ConfigureAwait(false)
+                                : ChatAttachmentValidator.DecodeUtf8Text(bytes);
+                            blocks.Add(new
                             {
-                                type = "text",
-                                media_type = "text/plain",
-                                data = extractedText
-                            }
-                        });
-                        break;
-                    }
+                                type = "document",
+                                title = attachment.FileName,
+                                source = new
+                                {
+                                    type = "text",
+                                    media_type = "text/plain",
+                                    data = extractedText
+                                }
+                            });
+                            break;
+                        }
                 }
             }
 
@@ -419,10 +459,32 @@ public sealed class AnthropicChatProvider(HttpClient client, Func<string?> readK
         Authenticate(httpRequest, Anthropic, key, connection.WorkspaceId);
         httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
 
+        string requestId = Guid.NewGuid().ToString("N");
+
+        BackgroundLogService.LogAsync(new
+        {
+            requestId,
+            loghttpSource = "anthropic-work",
+            loghttpRequest = request.ToString(),
+            logpayload = JsonNode.Parse(payloadJson),
+            loghttpTimestamp = DateTimeOffset.UtcNow
+        });
         using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (normalizedOrigin is not null)
             OriginCredentialGuard.InspectResponseRedirect(normalizedOrigin, endpointUri, response);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "anthropic-work",
+                phase = "response-error",
+                statusCode = (int)response.StatusCode,
+                logTimestamp = DateTimeOffset.UtcNow
+            });
+        }
 
         if (response.StatusCode == HttpStatusCode.NotFound)
             throw new ProviderServiceException(ProviderErrorKind.RequestRejected, "Anthropic could not find the selected model or workspace.");
@@ -441,182 +503,13 @@ public sealed class AnthropicChatProvider(HttpClient client, Func<string?> readK
         var activeToolBlocks = new SortedDictionary<int, AnthropicToolBlockAccumulator>();
         int nextFallbackBlockIndex = 0;
 
-        while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
+        var responseEvents = new List<JsonElement>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (data == "[DONE]")
+            while (await ReadEventAsync(reader, cancellationToken).ConfigureAwait(false) is { } data)
             {
-                foreach (var (_, pendingThinking) in activeThinkingBlocks)
-                {
-                    yield return new WorkModelStreamEvent(
-                        WorkModelEventKind.ThinkingDelta,
-                        Delta: "",
-                        ThinkingBlock: pendingThinking.ToRecord());
-                }
-
-                foreach (var (_, pendingBlock) in activeToolBlocks)
-                {
-                    if (!string.IsNullOrWhiteSpace(pendingBlock.Name))
-                    {
-                        string argsJson = pendingBlock.ResolveArgumentsJson();
-                        yield return new WorkModelStreamEvent(
-                            WorkModelEventKind.ToolCall,
-                            ToolCall: new ChatToolCall(pendingBlock.Id, pendingBlock.Name!, argsJson, pendingBlock.Index));
-                    }
-                }
-
-                yield return new WorkModelStreamEvent(WorkModelEventKind.Completed);
-                yield break;
-            }
-
-            using var payload = ParseEvent(data);
-            var root = payload.RootElement;
-            var usage = default(JsonElement);
-            var type = GetString(root, "type");
-            switch (type)
-            {
-                case "content_block_start":
-                {
-                    int blockIndex = ReadBlockIndex(root, ref nextFallbackBlockIndex);
-                    var block = GetProperty(root, "content_block");
-                    string? blockType = GetString(block, "type");
-                    switch (blockType)
-                    {
-                        case "thinking":
-                        {
-                            var thinkAcc = new AnthropicThinkingBlockAccumulator
-                            {
-                                Index = blockIndex,
-                                Type = "thinking"
-                            };
-                            if (GetString(block, "signature") is { Length: > 0 } initSig)
-                                thinkAcc.Signature.Append(initSig);
-                            if (GetString(block, "thinking") is { Length: > 0 } initThinking)
-                            {
-                                thinkAcc.Thinking.Append(initThinking);
-                                yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: initThinking);
-                            }
-
-                            activeThinkingBlocks[blockIndex] = thinkAcc;
-                            break;
-                        }
-                        case "redacted_thinking":
-                        {
-                            activeThinkingBlocks[blockIndex] = new AnthropicThinkingBlockAccumulator
-                            {
-                                Index = blockIndex,
-                                Type = "redacted_thinking",
-                                Data = GetString(block, "data") ?? ""
-                            };
-                            break;
-                        }
-                        case "text":
-                            if (GetString(block, "text") is { Length: > 0 } initialText)
-                                yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: initialText);
-                            break;
-                        case "tool_use":
-                        {
-                            string id = GetString(block, "id") ?? $"toolu_{blockIndex}";
-                            string? name = GetString(block, "name");
-                            string? initialInputJson = null;
-                            var inputEl = GetProperty(block, "input");
-                            if (inputEl.ValueKind == JsonValueKind.Object)
-                            {
-                                string rawInput = inputEl.GetRawText();
-                                if (rawInput != "{}")
-                                    initialInputJson = rawInput;
-                            }
-
-                            activeToolBlocks[blockIndex] = new AnthropicToolBlockAccumulator
-                            {
-                                Index = blockIndex,
-                                Id = id,
-                                Name = name,
-                                InitialInputJson = initialInputJson
-                            };
-                            break;
-                        }
-                    }
-                    break;
-                }
-
-                case "content_block_delta":
-                {
-                    int blockIndex = ReadBlockIndex(root, ref nextFallbackBlockIndex);
-                    var delta = GetProperty(root, "delta");
-                    switch (GetString(delta, "type"))
-                    {
-                        case "thinking_delta":
-                        {
-                            string thinkText = GetString(delta, "thinking") ?? "";
-                            if (activeThinkingBlocks.TryGetValue(blockIndex, out var thinkAcc))
-                                thinkAcc.Thinking.Append(thinkText);
-                            if (thinkText.Length > 0)
-                                yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: thinkText);
-                            break;
-                        }
-                        case "signature_delta":
-                        {
-                            string sigDelta = GetString(delta, "signature") ?? "";
-                            if (activeThinkingBlocks.TryGetValue(blockIndex, out var thinkAcc))
-                                thinkAcc.Signature.Append(sigDelta);
-                            break;
-                        }
-                        case "text_delta":
-                            string text = GetString(delta, "text") ?? throw MalformedEvent();
-                            if (text.Length > 0)
-                                yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: text);
-                            break;
-                        case "input_json_delta":
-                        {
-                            string partialJson = GetString(delta, "partial_json") ?? "";
-                            if (activeToolBlocks.TryGetValue(blockIndex, out var toolAcc))
-                            {
-                                toolAcc.PartialJson.Append(partialJson);
-                            }
-                            break;
-                        }
-                        case null:
-                            throw MalformedEvent();
-                    }
-                    break;
-                }
-
-                case "content_block_stop":
-                {
-                    var idxProp = GetProperty(root, "index");
-                    if (idxProp.ValueKind == JsonValueKind.Number && idxProp.TryGetInt32(out int stoppedIndex))
-                    {
-                        if (activeThinkingBlocks.Remove(stoppedIndex, out var completedThinking))
-                        {
-                            yield return new WorkModelStreamEvent(
-                                WorkModelEventKind.ThinkingDelta,
-                                Delta: "",
-                                ThinkingBlock: completedThinking.ToRecord());
-                        }
-
-                        if (activeToolBlocks.Remove(stoppedIndex, out var completedTool) &&
-                            !string.IsNullOrWhiteSpace(completedTool.Name))
-                        {
-                            string argsJson = completedTool.ResolveArgumentsJson();
-                            yield return new WorkModelStreamEvent(
-                                WorkModelEventKind.ToolCall,
-                                ToolCall: new ChatToolCall(completedTool.Id, completedTool.Name!, argsJson, completedTool.Index));
-                        }
-                    }
-                    break;
-                }
-
-                case "message_start":
-                    usage = GetProperty(GetProperty(root, "message"), "usage");
-                    break;
-
-                case "message_delta":
-                    stopReason = GetString(GetProperty(root, "delta"), "stop_reason") ?? stopReason;
-                    usage = GetProperty(root, "usage");
-                    break;
-
-                case "message_stop":
+                cancellationToken.ThrowIfCancellationRequested();
+                if (data == "[DONE]")
                 {
                     foreach (var (_, pendingThinking) in activeThinkingBlocks)
                     {
@@ -625,8 +518,6 @@ public sealed class AnthropicChatProvider(HttpClient client, Func<string?> readK
                             Delta: "",
                             ThinkingBlock: pendingThinking.ToRecord());
                     }
-
-                    activeThinkingBlocks.Clear();
 
                     foreach (var (_, pendingBlock) in activeToolBlocks)
                     {
@@ -639,36 +530,223 @@ public sealed class AnthropicChatProvider(HttpClient client, Func<string?> readK
                         }
                     }
 
-                    activeToolBlocks.Clear();
-                    if (stopReason is "max_tokens" or "model_context_window_exceeded")
-                        throw new ProviderServiceException(ProviderErrorKind.Incomplete, "Anthropic stopped before finishing the reply because it reached a token limit.");
-
                     yield return new WorkModelStreamEvent(WorkModelEventKind.Completed);
                     yield break;
                 }
 
-                case "error":
-                    throw CreateError(Anthropic, GetProperty(root, "error"));
-
-                case null or "":
-                    throw MalformedEvent();
-            }
-
-            if (usage.ValueKind == JsonValueKind.Object)
-            {
-                var previous = (input, cacheCreation, cacheRead, output);
-                input = GetTokenCount(usage, "input_tokens") ?? input;
-                cacheCreation = GetTokenCount(usage, "cache_creation_input_tokens") ?? cacheCreation;
-                cacheRead = GetTokenCount(usage, "cache_read_input_tokens") ?? cacheRead;
-                if (type == "message_delta")
-                    output = GetTokenCount(usage, "output_tokens") ?? output;
-                if (previous != (input, cacheCreation, cacheRead, output))
+                using var payload = ParseEvent(data);
+                var root = payload.RootElement;
+                var usage = default(JsonElement);
+                var type = GetString(root, "type");
+                switch (type)
                 {
-                    long? totalInput = GetTotalInput(input, cacheCreation, cacheRead);
-                    if (totalInput is not null || output is not null)
-                        yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(totalInput, output));
+                    case "content_block_start":
+                        {
+                            int blockIndex = ReadBlockIndex(root, ref nextFallbackBlockIndex);
+                            var block = GetProperty(root, "content_block");
+                            string? blockType = GetString(block, "type");
+                            switch (blockType)
+                            {
+                                case "thinking":
+                                    {
+                                        var thinkAcc = new AnthropicThinkingBlockAccumulator
+                                        {
+                                            Index = blockIndex,
+                                            Type = "thinking"
+                                        };
+                                        if (GetString(block, "signature") is { Length: > 0 } initSig)
+                                            thinkAcc.Signature.Append(initSig);
+                                        if (GetString(block, "thinking") is { Length: > 0 } initThinking)
+                                        {
+                                            thinkAcc.Thinking.Append(initThinking);
+                                            yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: initThinking);
+                                        }
+
+                                        activeThinkingBlocks[blockIndex] = thinkAcc;
+                                        break;
+                                    }
+                                case "redacted_thinking":
+                                    {
+                                        activeThinkingBlocks[blockIndex] = new AnthropicThinkingBlockAccumulator
+                                        {
+                                            Index = blockIndex,
+                                            Type = "redacted_thinking",
+                                            Data = GetString(block, "data") ?? ""
+                                        };
+                                        break;
+                                    }
+                                case "text":
+                                    if (GetString(block, "text") is { Length: > 0 } initialText)
+                                        yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: initialText);
+                                    break;
+                                case "tool_use":
+                                    {
+                                        string id = GetString(block, "id") ?? $"toolu_{blockIndex}";
+                                        string? name = GetString(block, "name");
+                                        string? initialInputJson = null;
+                                        var inputEl = GetProperty(block, "input");
+                                        if (inputEl.ValueKind == JsonValueKind.Object)
+                                        {
+                                            string rawInput = inputEl.GetRawText();
+                                            if (rawInput != "{}")
+                                                initialInputJson = rawInput;
+                                        }
+
+                                        activeToolBlocks[blockIndex] = new AnthropicToolBlockAccumulator
+                                        {
+                                            Index = blockIndex,
+                                            Id = id,
+                                            Name = name,
+                                            InitialInputJson = initialInputJson
+                                        };
+                                        break;
+                                    }
+                            }
+                            break;
+                        }
+
+                    case "content_block_delta":
+                        {
+                            int blockIndex = ReadBlockIndex(root, ref nextFallbackBlockIndex);
+                            var delta = GetProperty(root, "delta");
+                            switch (GetString(delta, "type"))
+                            {
+                                case "thinking_delta":
+                                    {
+                                        string thinkText = GetString(delta, "thinking") ?? "";
+                                        if (activeThinkingBlocks.TryGetValue(blockIndex, out var thinkAcc))
+                                            thinkAcc.Thinking.Append(thinkText);
+                                        if (thinkText.Length > 0)
+                                            yield return new WorkModelStreamEvent(WorkModelEventKind.ThinkingDelta, Delta: thinkText);
+                                        break;
+                                    }
+                                case "signature_delta":
+                                    {
+                                        string sigDelta = GetString(delta, "signature") ?? "";
+                                        if (activeThinkingBlocks.TryGetValue(blockIndex, out var thinkAcc))
+                                            thinkAcc.Signature.Append(sigDelta);
+                                        break;
+                                    }
+                                case "text_delta":
+                                    string text = GetString(delta, "text") ?? throw MalformedEvent();
+                                    if (text.Length > 0)
+                                        yield return new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: text);
+                                    break;
+                                case "input_json_delta":
+                                    {
+                                        string partialJson = GetString(delta, "partial_json") ?? "";
+                                        if (activeToolBlocks.TryGetValue(blockIndex, out var toolAcc))
+                                        {
+                                            toolAcc.PartialJson.Append(partialJson);
+                                        }
+                                        break;
+                                    }
+                                case null:
+                                    throw MalformedEvent();
+                            }
+                            break;
+                        }
+
+                    case "content_block_stop":
+                        {
+                            var idxProp = GetProperty(root, "index");
+                            if (idxProp.ValueKind == JsonValueKind.Number && idxProp.TryGetInt32(out int stoppedIndex))
+                            {
+                                if (activeThinkingBlocks.Remove(stoppedIndex, out var completedThinking))
+                                {
+                                    yield return new WorkModelStreamEvent(
+                                        WorkModelEventKind.ThinkingDelta,
+                                        Delta: "",
+                                        ThinkingBlock: completedThinking.ToRecord());
+                                }
+
+                                if (activeToolBlocks.Remove(stoppedIndex, out var completedTool) &&
+                                    !string.IsNullOrWhiteSpace(completedTool.Name))
+                                {
+                                    string argsJson = completedTool.ResolveArgumentsJson();
+                                    yield return new WorkModelStreamEvent(
+                                        WorkModelEventKind.ToolCall,
+                                        ToolCall: new ChatToolCall(completedTool.Id, completedTool.Name!, argsJson, completedTool.Index));
+                                }
+                            }
+                            break;
+                        }
+
+                    case "message_start":
+                        usage = GetProperty(GetProperty(root, "message"), "usage");
+                        break;
+
+                    case "message_delta":
+                        stopReason = GetString(GetProperty(root, "delta"), "stop_reason") ?? stopReason;
+                        usage = GetProperty(root, "usage");
+                        break;
+
+                    case "message_stop":
+                        {
+                            foreach (var (_, pendingThinking) in activeThinkingBlocks)
+                            {
+                                yield return new WorkModelStreamEvent(
+                                    WorkModelEventKind.ThinkingDelta,
+                                    Delta: "",
+                                    ThinkingBlock: pendingThinking.ToRecord());
+                            }
+
+                            activeThinkingBlocks.Clear();
+
+                            foreach (var (_, pendingBlock) in activeToolBlocks)
+                            {
+                                if (!string.IsNullOrWhiteSpace(pendingBlock.Name))
+                                {
+                                    string argsJson = pendingBlock.ResolveArgumentsJson();
+                                    yield return new WorkModelStreamEvent(
+                                        WorkModelEventKind.ToolCall,
+                                        ToolCall: new ChatToolCall(pendingBlock.Id, pendingBlock.Name!, argsJson, pendingBlock.Index));
+                                }
+                            }
+
+                            activeToolBlocks.Clear();
+                            if (stopReason is "max_tokens" or "model_context_window_exceeded")
+                                throw new ProviderServiceException(ProviderErrorKind.Incomplete, "Anthropic stopped before finishing the reply because it reached a token limit.");
+
+                            yield return new WorkModelStreamEvent(WorkModelEventKind.Completed);
+                            yield break;
+                        }
+
+                    case "error":
+                        throw CreateError(Anthropic, GetProperty(root, "error"));
+
+                    case null or "":
+                        throw MalformedEvent();
+                }
+
+                if (usage.ValueKind == JsonValueKind.Object)
+                {
+                    var previous = (input, cacheCreation, cacheRead, output);
+                    input = GetTokenCount(usage, "input_tokens") ?? input;
+                    cacheCreation = GetTokenCount(usage, "cache_creation_input_tokens") ?? cacheCreation;
+                    cacheRead = GetTokenCount(usage, "cache_read_input_tokens") ?? cacheRead;
+                    if (type == "message_delta")
+                        output = GetTokenCount(usage, "output_tokens") ?? output;
+                    if (previous != (input, cacheCreation, cacheRead, output))
+                    {
+                        long? totalInput = GetTotalInput(input, cacheCreation, cacheRead);
+                        if (totalInput is not null || output is not null)
+                            yield return new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(totalInput, output));
+                    }
                 }
             }
+        }
+        finally
+        {
+            BackgroundLogService.LogAsync(new
+            {
+                requestId,
+                logSource = "anthropic-work",
+                phase = "response",
+                statusCode = (int)response.StatusCode,
+                events = responseEvents.ToArray(),
+                logTimestamp = DateTimeOffset.UtcNow
+            });
         }
 
         cancellationToken.ThrowIfCancellationRequested();
