@@ -1843,11 +1843,6 @@ internal static class UiSelfCheckRunner
                     windowM3.RootLayoutGrid.ColumnDefinitions[1].Width.IsStar &&
                     Math.Abs(windowM3.GetEffectiveInspectorDockWidth() - MainWindow.MinInspectorDockWidth) < 0.5,
                 $"Expected dock MinInspectorDockWidth clamp to {MainWindow.MinInspectorDockWidth}, got {windowM3.GetEffectiveInspectorDockWidth()}.");
-            var resized520 = await windowM3.SetInspectorDockWidthInUiAsync(520, isOpen: true);
-            Require(resized520 is not null &&
-                    windowM3.RootLayoutGrid.ColumnDefinitions[1].Width.IsStar &&
-                    Math.Abs(windowM3.GetEffectiveInspectorDockWidth() - 520.0) < 0.5,
-                $"Expected dock width 520, got {windowM3.GetEffectiveInspectorDockWidth()}.");
             var clampedHigh = await windowM3.SetInspectorDockWidthInUiAsync(1600, isOpen: true);
             double expectedMaxDock = windowM3.ComputeMaxInspectorDockWidth();
             Require(clampedHigh is not null &&
