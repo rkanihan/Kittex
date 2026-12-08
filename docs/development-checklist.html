@@ -68,9 +68,9 @@
     <p>Open a milestone to see its tasks. Check each item when you can verify the result. The final milestone covers the first stable Windows release.</p>
   </header>
   <div class="progress-panel">
-    <div class="status" role="status"><strong id="task-count">149 of 166 tasks complete</strong><span id="milestone-count">7 of 10 milestones complete</span></div>
-    <progress id="progress" aria-label="Completed development tasks" value="149" max="166">149 of 166</progress>
-    <p class="save-note" id="save-note">The initial marks reflect the project on December 6, 2026. Your changes are saved in this browser for this copy of the checklist.</p>
+    <div class="status" role="status"><strong id="task-count">157 of 174 tasks complete</strong><span id="milestone-count">8 of 11 milestones complete</span></div>
+    <progress id="progress" aria-label="Completed development tasks" value="157" max="174">157 of 174</progress>
+    <p class="save-note" id="save-note">The initial marks reflect the project on December 8, 2026. Your changes are saved in this browser for this copy of the checklist.</p>
     <noscript><p>Enable JavaScript to update totals and save changes.</p></noscript>
   </div>
   <div class="tools" id="tools" hidden>
@@ -400,6 +400,26 @@
         <ul>
           <li><label><input type="checkbox" id="m9-accept"> <span>On a fresh Windows profile, install, connect, chat, edit an artifact, update and restore the project from backup.</span></label></li>
           <li><label><input type="checkbox" id="m9-stable"> <span>Promote the verified Windows build to the stable channel and confirm that users can install that build.</span></label></li>
+        </ul>
+      </div>
+    </details>
+    <details id="m10">
+      <summary><span class="marker" aria-hidden="true"></span><span class="number">M10</span><span class="milestone-title">Windows Installer, Always-On Encrypted Remote Control &amp; Ubuntu Companion</span><span class="count">8 of 8 complete</span></summary>
+      <div class="tasks">
+        <a class="notes" href="development-plan.html#m10">Read milestone in the plan</a>
+        <h3>Transport, isolation and remote API</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m10-tls-transport" checked> <span>Start an always-on user-mode TLS 1.3 / 1.2 listener on TCP 47831 in Phase 2 startup hydration (handling secondary-instance port-in-use cleanly), enforce exclusive pre-TLS peer socket lock to 44.64.0.24, auto-provision DPAPI-protected ECDSA P-256 server certificates with SHA-256 DER pinning and constant-time 256-bit ktx_rc_... bearer auth with rate limiting, and expose --cli remote subcommands.</span></label></li>
+          <li><label><input type="checkbox" id="m10-isolated-store" checked> <span>Isolate all remote threads, turns, Work tasks, staged changes, approvals and artifacts under &lt;profileDir&gt;\remote-control\ (preserving ChatStore v4 and WorkspaceStore v3 schemas) while bridging authorized host connections, shared projects and enabled MCP/plugin connectors with zero leakage into MainWindow lists.</span></label></li>
+          <li><label><input type="checkbox" id="m10-remote-api-sse" checked> <span>Serve bearer-authenticated /api/v1/remote/* REST and live SSE endpoints for Chat and Work streaming, live inline approval resolution, run cancellation and SHA-256-verified artifact downloads bounded by Capability Ceiling (Chat only, Workspace Work, Full Host Control), Approval Policy and HostSafetyBoundaryGuard.</span></label></li>
+        </ul>
+        <h3>Windows installer, desktop viewer, web console and Ubuntu companion</h3>
+        <ul>
+          <li><label><input type="checkbox" id="m10-windows-installer" checked> <span>Ship KittexSetup.exe (requireAdministrator manifest for one-time install/uninstall UAC while keeping installed Kittex.exe asInvoker for zero runtime UAC), eng/Build-KittexInstaller.ps1, explicit install-time Firewall Consent for 44.64.0.24 on TCP 47831, shortcuts, Installed Apps uninstall registration with keep/remove user-data choice, and de-elevated post-install launch.</span></label></li>
+          <li><label><input type="checkbox" id="m10-remote-viewer-ui" checked> <span>Add Remote sessions… in MainWindow opening a theme-aware RemoteControlWindow across Light, Warm, Dark and HighContrast with live read-only Sessions observation (Stop, Approve/Deny and Export artifact…) and Pairing &amp; Access governance (one-click Ubuntu pairing command, token/certificate rotation, policy &amp; shared-project controls and audit log, with no enable/disable toggle or editable IP list).</span></label></li>
+          <li><label><input type="checkbox" id="m10-web-console" checked> <span>Serve a self-contained, CSP-hardened Kittex-themed (Light, Warm, Dark + Lora) HTTPS Remote Web Console at GET / with sessionStorage bearer sign-in, live SSE Chat/Work streaming, safe escaped rendering, inline approvals and artifact downloads.</span></label></li>
+          <li><label><input type="checkbox" id="m10-ubuntu-client" checked> <span>Provide zero-dependency Python 3 tools/kittex-remote/kittex_remote.py (PinnedHTTPSConnection pre-header DER SHA-256 pinning, pair, status, repl, chat, work, threads, history, approve, cancel, portal), tools/kittex-remote/install-ubuntu.sh and docs/ubuntu-remote-setup.md for Ubuntu VM 44.64.0.24.</span></label></li>
+          <li><label><input type="checkbox" id="m10-verification" checked> <span>Verify PE manifests, sandboxed install/uninstall + 44.64.0.24 firewall rule and user-data retention, pre-TLS unauthorized IP drop, TLS 1.3 + MITM rogue-cert zero-byte pin abort, live SSE Chat/Work/approvals, HostSafetyBoundaryGuard parent-profile protection and zero MainWindow leakage across Core, UiSelfCheckRunner and 5-tier E2E F24 suites.</span></label></li>
         </ul>
       </div>
     </details>

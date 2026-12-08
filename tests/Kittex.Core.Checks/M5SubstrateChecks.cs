@@ -41,18 +41,18 @@ internal static class M5SubstrateChecks
         byte[] planBytes = File.ReadAllBytes(planPath);
         string planHtml = Encoding.UTF8.GetString(planBytes);
 
-        // Preserve #m0..#m9 anchors and #foundation counts (149 of 166, 7 of 10, 30 of 30, 22 of 22)
-        for (int m = 0; m <= 9; m++)
+        // Preserve #m0..#m10 anchors and #foundation counts (157 of 174, 8 of 11, 30 of 30, 22 of 22)
+        for (int m = 0; m <= 10; m++)
         {
             Require(planHtml.Contains($"id=\"m{m}\"", StringComparison.OrdinalIgnoreCase),
                 $"development-plan.html missing anchor #m{m}.");
         }
 
-        Require(planHtml.Contains("149 of 166 tasks", StringComparison.Ordinal) &&
-                planHtml.Contains("7 of 10 milestones complete", StringComparison.Ordinal) &&
+        Require(planHtml.Contains("157 of 174 tasks", StringComparison.Ordinal) &&
+                planHtml.Contains("8 of 11 milestones complete", StringComparison.Ordinal) &&
                 planHtml.Contains("30 of 30", StringComparison.Ordinal) &&
                 planHtml.Contains("22 of 22", StringComparison.Ordinal),
-            "development-plan.html #foundation counts must reflect 149/166, 7/10, 30/30, and 22/22.");
+            "development-plan.html #foundation counts must reflect 157/174, 8/11, 30/30, and 22/22.");
 
         // Verify #m5-ux-spec comparative matrix & explicit Kittex specification
         Require(planHtml.Contains("id=\"m5-ux-spec\"", StringComparison.Ordinal),

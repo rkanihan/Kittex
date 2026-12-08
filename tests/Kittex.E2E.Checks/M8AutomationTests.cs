@@ -2378,7 +2378,7 @@ public static class M8AutomationTests
             "T4-F23-M8-02",
             4,
             ["F23"],
-            "M8/M9 documentation & checklist parity gate: 149 of 166 tasks complete, 7 of 10 milestones complete, M5 at 30/30, M8 at 15/15, M9 at 20/29 (with M1 at 14/15, M3 at 5/12, and m9-migration..m9-stable untouched), #release closed M8 decision, README F1-F23, and bundled docs SHA-256 parity",
+            "M8/M9/M10 documentation & checklist parity gate: 157 of 174 tasks complete, 8 of 11 milestones complete, M5 at 30/30, M8 at 15/15, M9 at 20/29 (with M1 at 14/15, M3 at 5/12, and m9-migration..m9-stable untouched), #release closed M8 decision, README F1-F24, and bundled docs SHA-256 parity",
             async ctx =>
             {
                 var checklistPath = Path.Combine(ctx.RepoRoot, "docs", "development-checklist.html");
@@ -2390,10 +2390,10 @@ public static class M8AutomationTests
                 ctx.Require(File.Exists(readmePath), "README.md exists");
 
                 var parsedChecklist = ChecklistAuditor.ParseChecklistFile(checklistPath);
-                ctx.Equal(parsedChecklist.TaskCountText, "149 of 166 tasks complete", "#task-count == 149 of 166 tasks complete");
-                ctx.Equal(parsedChecklist.MilestoneCountText, "7 of 10 milestones complete", "#milestone-count == 7 of 10 milestones complete");
-                ctx.Equal(parsedChecklist.ProgressValue, 149, "<progress value='149'>");
-                ctx.Equal(parsedChecklist.ProgressMax, 166, "<progress max='166'>");
+                ctx.Equal(parsedChecklist.TaskCountText, "157 of 174 tasks complete", "#task-count == 157 of 174 tasks complete");
+                ctx.Equal(parsedChecklist.MilestoneCountText, "8 of 11 milestones complete", "#milestone-count == 8 of 11 milestones complete");
+                ctx.Equal(parsedChecklist.ProgressValue, 157, "<progress value='157'>");
+                ctx.Equal(parsedChecklist.ProgressMax, 174, "<progress max='174'>");
                 ctx.Equal(parsedChecklist.MilestoneSummaryCounts["m5"], "30 of 30 complete", "#m5 == 30 of 30 complete");
                 ctx.Equal(parsedChecklist.MilestoneSummaryCounts["m8"], "15 of 15 complete", "#m8 == 15 of 15 complete");
                 ctx.Equal(parsedChecklist.MilestoneSummaryCounts["m1"], "14 of 15 complete", "#m1 untouched at 14 of 15 complete");
@@ -2414,8 +2414,8 @@ public static class M8AutomationTests
                 }
 
                 var planHtml = await File.ReadAllTextAsync(planPath, Encoding.UTF8);
-                ctx.Contains(planHtml, "149 of 166", "development-plan.html #foundation reflects 149 of 166");
-                ctx.Contains(planHtml, "7 of 10 milestones complete", "development-plan.html #foundation reflects 7 of 10 milestones complete");
+                ctx.Contains(planHtml, "157 of 174", "development-plan.html #foundation reflects 157 of 174");
+                ctx.Contains(planHtml, "8 of 11 milestones complete", "development-plan.html #foundation reflects 8 of 11 milestones complete");
                 ctx.Contains(planHtml, "15 of 15", "development-plan.html records 15 of 15 for M8");
                 ctx.Contains(planHtml, "id=\"m8\"", "development-plan.html defines #m8");
 
@@ -2428,8 +2428,8 @@ public static class M8AutomationTests
 
                 var readmeText = await File.ReadAllTextAsync(readmePath, Encoding.UTF8);
                 ctx.Contains(readmeText, "F23", "README.md documents F23 feature suite");
-                ctx.Contains(readmeText, "149 of 166", "README.md reflects 149 of 166 tasks complete");
-                ctx.Contains(readmeText, "7 of 10 milestones complete", "README.md reflects 7 of 10 milestones complete");
+                ctx.Contains(readmeText, "157 of 174", "README.md reflects 157 of 174 tasks complete");
+                ctx.Contains(readmeText, "8 of 11 milestones complete", "README.md reflects 8 of 11 milestones complete");
 
                 var targetDir = Path.GetDirectoryName(ctx.TargetExe)!;
                 foreach (var docName in new[] { "development-checklist.html", "development-plan.html", "provider-verification-matrix.html" })

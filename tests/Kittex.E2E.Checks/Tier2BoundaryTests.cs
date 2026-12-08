@@ -1642,13 +1642,13 @@ public static class Tier2BoundaryTests
             "T2-F10-03",
             2,
             ["F10"],
-            "All 149 verified M0-M9 tasks in development-checklist.html are checked and match milestone summaries",
+            "All 157 verified M0-M10 tasks in development-checklist.html are checked and match milestone summaries",
             ctx =>
             {
                 var checklistPath = Path.Combine(ctx.RepoRoot, "docs", "development-checklist.html");
                 var parsed = ChecklistAuditor.ParseChecklistFile(checklistPath);
 
-                ctx.Equal(ChecklistAuditor.ExpectedCheckedTaskIds.Count, 149, "Expected 149 checked tasks");
+                ctx.Equal(ChecklistAuditor.ExpectedCheckedTaskIds.Count, 157, "Expected 157 checked tasks");
                 foreach (var doneId in ChecklistAuditor.ExpectedCheckedTaskIds)
                 {
                     ctx.Require(parsed.Checkboxes.TryGetValue(doneId, out var isChecked), $"Checkbox '{doneId}' must exist in HTML");

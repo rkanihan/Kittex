@@ -101,6 +101,11 @@ if (MatchesFilter("M8") || MatchesFilter("M8Automation"))
     await M8AutomationChecks.RunAsync();
     executedSuites++;
 }
+if (MatchesFilter("M10") || MatchesFilter("M10RemoteControl"))
+{
+    await M10RemoteControlChecks.RunAsync();
+    executedSuites++;
+}
 if (MatchesFilter("DesktopAndChecklist"))
 {
     await DesktopAndChecklistChecks.RunAsync();

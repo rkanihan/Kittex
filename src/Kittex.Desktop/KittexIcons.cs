@@ -320,6 +320,13 @@ public static class KittexIcons
         _moon ??= StreamGeometry.Parse(
             "M 20.2,14.6 A 8.2,8.2 0 0 1 9.4,3.8 A 8.2,8.2 0 1 0 20.2,14.6 Z");
 
+    private static StreamGeometry? _radio;
+    public static StreamGeometry Radio =>
+        _radio ??= StreamGeometry.Parse(
+            "M 12,10.5 A 1.5,1.5 0 1 0 12,13.5 A 1.5,1.5 0 1 0 12,10.5 Z " +
+            "M 8.46,8.46 A 5,5 0 0 0 8.46,15.54 M 15.54,8.46 A 5,5 0 0 1 15.54,15.54 " +
+            "M 5.99,5.99 A 8.5,8.5 0 0 0 5.99,18.01 M 18.01,5.99 A 8.5,8.5 0 0 1 18.01,18.01");
+
     /// <summary>
     /// All named icons in the Kittex catalog for self-check enumeration and visual inspection.
     /// </summary>
@@ -372,6 +379,7 @@ public static class KittexIcons
             [nameof(AtSign)] = AtSign,
             [nameof(Sun)] = Sun,
             [nameof(WarmGlow)] = WarmGlow,
-            [nameof(Moon)] = Moon
+            [nameof(Moon)] = Moon,
+            [nameof(Radio)] = Radio
         };
 }

@@ -1094,6 +1094,7 @@ public partial class MainWindow : Window
         await DisposeDocumentPreviewSubsystemAsync();
         await StopAndDisposeWorkSubsystemAsync();
         await DisposeConnectorSubsystemAsync();
+        await DisposeRemoteControlSubsystemAsync();
         await _draftSave;
         if (_consumedPrewarmTask is { } unusedPrewarm)
         {
@@ -1535,6 +1536,11 @@ public partial class MainWindow : Window
                     preferTaskId: _selectedWorkTask?.Id,
                     preserveScrollOffsetY: _lastKnownWorkScrollOffsetY);
             }
+
+            if (_closing)
+                return;
+
+            await StartRemoteControlSubsystemInPhase2Async();
 
             if (!_closing)
                 RefreshControls();
@@ -2874,6 +2880,8 @@ public partial class MainWindow : Window
         ConnectionButton.IsEnabled = available && !streaming;
         if (ConnectorsButton is not null)
             ConnectorsButton.IsEnabled = available && !streaming;
+        if (RemoteControlRailButton is not null)
+            RemoteControlRailButton.IsEnabled = _ready && !_closing;
         SearchInput.IsEnabled = available;
         if (ThreadOverflowButton is not null)
             ThreadOverflowButton.IsEnabled = available;
@@ -3819,6 +3827,7 @@ public partial class MainWindow : Window
         await DisposeDocumentPreviewSubsystemAsync();
         await StopAndDisposeWorkSubsystemAsync();
         await DisposeConnectorSubsystemAsync();
+        await DisposeRemoteControlSubsystemAsync();
         if (_consumedPrewarmTask is { } unusedPrewarm)
         {
             _consumedPrewarmTask = null;

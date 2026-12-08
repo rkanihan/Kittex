@@ -75,6 +75,11 @@
                   local:KittexIcons.Icon="{x:Static local:KittexIcons.Plug}"
                   Content="Connectors &amp; MCP…" Click="OpenConnectorsClicked"
                   AutomationProperties.Name="Connectors, plugins and MCP" />
+          <Button x:Name="RemoteControlRailButton" Classes="rail-item" IsVisible="False"
+                  local:KittexIcons.Icon="{x:Static local:KittexIcons.Radio}"
+                  Content="Remote sessions…" Click="OpenRemoteSessionsClicked"
+                  ToolTip.Tip="View isolated remote sessions from 44.64.0.24 and pairing status"
+                  AutomationProperties.Name="Remote sessions" />
           <Button x:Name="VisualModeRailButton" Classes="rail-item"
                   local:KittexIcons.Icon="{x:Static local:KittexIcons.Sun}"
                   Content="Visual mode: Light"
@@ -108,10 +113,10 @@
               </Flyout>
             </Button.Flyout>
           </Button>
-          <Button x:Name="DevelopmentPlanButton" Classes="rail-item"
+          <Button x:Name="DevelopmentPlanButton" Classes="rail-item" IsVisible="False"
                   local:KittexIcons.Icon="{x:Static local:KittexIcons.BookOpen}"
                   Content="Development plan ↗" Click="OpenPlan" />
-          <Button x:Name="DiagnosticButton" Classes="rail-item"
+          <Button x:Name="DiagnosticButton" Classes="rail-item" IsVisible="False"
                   local:KittexIcons.Icon="{x:Static local:KittexIcons.Diagnostics}"
                   Content="Export diagnostics…" Click="ExportDiagnostics" />
         </StackPanel>

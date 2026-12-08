@@ -45,7 +45,9 @@ internal static class DesktopAndChecklistChecks
         "m9-visual-composer", "m9-visual-details", "m9-visual-accents", "m9-visual-review",
         "m9-visual-concentric-pills", "m9-visual-botanical-variety", "m9-visual-vines-petals-cats",
         "m9-visual-diagnostics-icons", "m9-visual-serif-typography", "m9-visual-markdown-selection",
-        "m9-launch", "m9-idle", "m9-latency", "m9-files", "m9-soak", "m9-a11y"
+        "m9-launch", "m9-idle", "m9-latency", "m9-files", "m9-soak", "m9-a11y",
+        "m10-tls-transport", "m10-isolated-store", "m10-remote-api-sse", "m10-windows-installer",
+        "m10-remote-viewer-ui", "m10-web-console", "m10-ubuntu-client", "m10-verification"
     ];
 
     private static readonly (string MilestoneId, int Checked, int Total)[] ExpectedMilestones =
@@ -59,7 +61,8 @@ internal static class DesktopAndChecklistChecks
         ("m6", 22, 22),
         ("m7", 10, 10),
         ("m8", 15, 15),
-        ("m9", 20, 29)
+        ("m9", 20, 29),
+        ("m10", 8, 8)
     ];
 
     public static async Task RunAsync()
@@ -82,16 +85,18 @@ internal static class DesktopAndChecklistChecks
         string planPath = Path.Combine(repoRoot, "docs", "development-plan.html");
         string checklistPath = Path.Combine(repoRoot, "docs", "development-checklist.html");
         string matrixPath = Path.Combine(repoRoot, "docs", "provider-verification-matrix.html");
+        string ubuntuSetupPath = Path.Combine(repoRoot, "docs", "ubuntu-remote-setup.md");
 
         Require(File.Exists(planPath), $"Missing {planPath}");
         Require(File.Exists(checklistPath), $"Missing {checklistPath}");
         Require(File.Exists(matrixPath), $"Missing {matrixPath}");
+        Require(File.Exists(ubuntuSetupPath), $"Missing {ubuntuSetupPath}");
 
         string planHtml = File.ReadAllText(planPath, Encoding.UTF8);
         string checklistHtml = File.ReadAllText(checklistPath, Encoding.UTF8);
         string matrixHtml = File.ReadAllText(matrixPath, Encoding.UTF8);
 
-        for (int m = 0; m <= 9; m++)
+        for (int m = 0; m <= 10; m++)
         {
             Require(planHtml.Contains($"id=\"m{m}\"", StringComparison.OrdinalIgnoreCase),
                 $"development-plan.html is missing milestone anchor #m{m}.");
@@ -99,13 +104,13 @@ internal static class DesktopAndChecklistChecks
 
         string taskCountText = Regex.Match(checklistHtml, @"<strong[^>]*\bid=""task-count""[^>]*>([^<]+)</strong>", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
         string milestoneCountText = Regex.Match(checklistHtml, @"<span[^>]*\bid=""milestone-count""[^>]*>([^<]+)</span>", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
-        Require(taskCountText == "149 of 166 tasks complete", $"Unexpected #task-count: '{taskCountText}'");
-        Require(milestoneCountText == "7 of 10 milestones complete", $"Unexpected #milestone-count: '{milestoneCountText}'");
+        Require(taskCountText == "157 of 174 tasks complete", $"Unexpected #task-count: '{taskCountText}'");
+        Require(milestoneCountText == "8 of 11 milestones complete", $"Unexpected #milestone-count: '{milestoneCountText}'");
 
         string progressTag = Regex.Match(checklistHtml, @"<progress[^>]*\bid=""progress""[^>]*>", RegexOptions.IgnoreCase).Value;
         int progVal = int.Parse(Regex.Match(progressTag, @"\bvalue=""(\d+)""", RegexOptions.IgnoreCase).Groups[1].Value, CultureInfo.InvariantCulture);
         int progMax = int.Parse(Regex.Match(progressTag, @"\bmax=""(\d+)""", RegexOptions.IgnoreCase).Groups[1].Value, CultureInfo.InvariantCulture);
-        Require(progVal == 149 && progMax == 166, $"Unexpected <progress> value={progVal} max={progMax}.");
+        Require(progVal == 157 && progMax == 174, $"Unexpected <progress> value={progVal} max={progMax}.");
 
         var checkboxes = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (Match inputMatch in Regex.Matches(checklistHtml, @"<input\b[^>]*\btype=""checkbox""[^>]*>", RegexOptions.IgnoreCase))
@@ -117,10 +122,10 @@ internal static class DesktopAndChecklistChecks
             checkboxes[id] = isChecked;
         }
 
-        Require(checkboxes.Count == 166, $"Expected 166 checkboxes in checklist, found {checkboxes.Count}.");
-        Require(ExpectedCheckedIds.Length == 149, $"Expected 149 ExpectedCheckedIds entries, found {ExpectedCheckedIds.Length}.");
+        Require(checkboxes.Count == 174, $"Expected 174 checkboxes in checklist, found {checkboxes.Count}.");
+        Require(ExpectedCheckedIds.Length == 157, $"Expected 157 ExpectedCheckedIds entries, found {ExpectedCheckedIds.Length}.");
         var actualChecked = checkboxes.Where(kv => kv.Value).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
-        Require(actualChecked.Count == 149, $"Expected 149 checked tasks, found {actualChecked.Count}.");
+        Require(actualChecked.Count == 157, $"Expected 157 checked tasks, found {actualChecked.Count}.");
         foreach (string expectedId in ExpectedCheckedIds)
         {
             Require(actualChecked.Contains(expectedId), $"Expected task '{expectedId}' to be checked.");
@@ -235,7 +240,7 @@ internal static class DesktopAndChecklistChecks
     private static async Task VerifyDesktopUiSelfCheckAndCliAsync(string kittexExe, string repoRoot)
     {
         string exeDir = Path.GetDirectoryName(kittexExe)!;
-        foreach (string docFile in new[] { "development-plan.html", "development-checklist.html", "provider-verification-matrix.html" })
+        foreach (string docFile in new[] { "development-plan.html", "development-checklist.html", "provider-verification-matrix.html", "ubuntu-remote-setup.md" })
         {
             string repoDocPath = Path.Combine(repoRoot, "docs", docFile);
             string bundledDocPath = Path.Combine(exeDir, "docs", docFile);

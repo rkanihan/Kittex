@@ -11,6 +11,7 @@
     <RootNamespace>Kittex.Desktop</RootNamespace>
     <Version>0.1.0-dev</Version>
     <ApplicationIcon>Assets/Kittex.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Kittex.Core/Kittex.Core.csproj" />
@@ -24,7 +25,7 @@
     <AvaloniaResource Include="Assets/InstrumentSerif-Regular.ttf;Assets/Lora-Regular.ttf;Assets/Lora-Medium.ttf;Assets/Lora-SemiBold.ttf;Assets/Kittex.ico" />
     <None Update="Assets/OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/development-plan.html;../../docs/development-checklist.html;../../docs/provider-verification-matrix.html" Link="docs/%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <Target Name="CopyDocumentWorkerToDesktopOutput" AfterTargets="Build">

@@ -1,5 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Avalonia;
@@ -174,6 +180,12 @@ internal static class UiSelfCheckRunner
         Volatile.Write(ref _currentPhase, "s14_m9");
         passed += await ExecuteM9VisualPolishAndAuditChecksAsync(runDir, snapshotDir);
         if (timingsMs is not null) { timingsMs["s14_m9"] = swPhase.ElapsedMilliseconds; swPhase.Restart(); }
+
+        // ==================== Milestone 10 Encrypted Remote Session Viewer, Pairing, Themes & Strict Isolation Self-Checks (15a–15d) ====================
+        Volatile.Write(ref _currentPhase, "s15_m10");
+        passed += await ExecuteM10RemoteControlUiChecksAsync(runDir, snapshotDir);
+        if (timingsMs is not null) { timingsMs["s15_m10"] = swPhase.ElapsedMilliseconds; swPhase.Restart(); }
+
         Volatile.Write(ref _currentPhase, "s1_core_m5");
         string profileDir = Path.Combine(runDir, "profile");
         string wsAlphaDir = Path.Combine(runDir, "ws-alpha");
@@ -241,13 +253,17 @@ internal static class UiSelfCheckRunner
                 return Task.FromResult(approveNextSwitch);
             });
 
-            // 2. Verify baseline accessibility contract (Composer AutomationProperties.Name == "Message") & lazy subsystem startup (m9-launch, m9-idle)
+            // 2. Verify baseline accessibility contract (Composer AutomationProperties.Name == "Message") & lazy subsystem startup (m9-launch, m9-idle, m10-remote-viewer-ui)
             Require(!window.IsAutomationRuntimeInitialized &&
                     !window.IsConnectorRuntimeInitialized &&
                     !window.IsDocumentWorkerInitialized &&
                     !window.IsWorkRunnerInitialized &&
                     !window.IsActiveControlOverlayInitialized,
                 "Optional M6/M7/M8/Work runtimes eagerly initialized on empty Chat startup instead of staying lazy.");
+            Require(window.CustomRemoteControlPortForSelfCheck is null &&
+                    window.RemoteControlHostForSelfCheck is { AreSessionStoresInitialized: false } &&
+                    window.RemoteControlServerForSelfCheck is { State: RemoteServerLifecycleState.Listening or RemoteServerLifecycleState.PortInUse },
+                $"Default MainWindow startup violated M10 lazy session store or Phase 2 listener contract (host={window.RemoteControlHostForSelfCheck?.AreSessionStoresInitialized}, serverState={window.RemoteControlServerForSelfCheck?.State}).");
             Require(AutomationProperties.GetName(window.Composer) == "Message",
                 "Composer lost AutomationProperties.Name='Message' required by Measure-ChatBaseline.ps1.");
             Require(window.Composer.IsEnabled, "Composer was not enabled after profile initialization.");
@@ -5634,6 +5650,700 @@ internal static class UiSelfCheckRunner
         }
 
         return m9Passed;
+    }
+
+    private static async Task<int> ExecuteM10RemoteControlUiChecksAsync(string runDir, string? snapshotDir)
+    {
+        int m10Passed = 0;
+        string m10ProfileDir = Path.Combine(runDir, "profile-m10-remote");
+        string wsM10Dir = Path.Combine(runDir, "ws-m10-remote");
+        Directory.CreateDirectory(m10ProfileDir);
+        Directory.CreateDirectory(wsM10Dir);
+        await File.WriteAllTextAsync(Path.Combine(wsM10Dir, "notes.md"), "# M10 Workspace\nInitial baseline.\n", Utf8NoBom);
+
+        var m10Vault = new DpapiIsolatedCredentialStore(m10ProfileDir);
+        const string m10ApiKey = "sk-m10-ui-selfcheck-key";
+        m10Vault.SaveKey("conn-m10-compat", m10ApiKey);
+        var m10Handler = new SelfCheckLoopbackHandler();
+
+        var win = new MainWindow(m10Handler, m10Vault, m10ProfileDir)
+        {
+            CustomRemoteControlPortForSelfCheck = 0,
+            AllowRemoteLoopbackForSelfCheck = true
+        };
+
+        try
+        {
+            await win.InitializeForSelfCheckAsync(_ => Task.FromResult(true));
+
+            // 15a. Dedicated M10 MainWindow listener bind, lazy session store invariant & RemoteControlRailButton contract
+            var server = win.RemoteControlServerForSelfCheck
+                ?? throw new InvalidOperationException("MainWindow did not initialize RemoteControlServerForSelfCheck in Phase 2.");
+            var host = win.RemoteControlHostForSelfCheck
+                ?? throw new InvalidOperationException("MainWindow did not initialize RemoteControlHostForSelfCheck in Phase 2.");
+
+            Require(server.State == RemoteServerLifecycleState.Listening && server.BoundPort is > 0,
+                $"Expected dedicated M10 RemoteControlServer Listening on ephemeral port > 0, got State={server.State}, BoundPort={server.BoundPort}.");
+            Require(!host.AreSessionStoresInitialized &&
+                    !win.IsAutomationRuntimeInitialized &&
+                    !win.IsConnectorRuntimeInitialized &&
+                    !win.IsDocumentWorkerInitialized &&
+                    !win.IsWorkRunnerInitialized,
+                "Dedicated M10 MainWindow startup eagerly initialized isolated remote session stores or optional local runtimes.");
+            Require(CountVisualOrLogicalInstances<ToggleSwitch>(win) == 0 &&
+                    !Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(win).OfType<ToggleSwitch>().Any(),
+                "MainWindow must contain zero ToggleSwitch enable/disable controls.");
+
+            int boundPort = server.BoundPort!.Value;
+            string portText = boundPort.ToString(CultureInfo.InvariantCulture);
+
+            Require(win.RemoteControlRailButton is not null &&
+                    win.RemoteControlRailButton.Classes.Contains("rail-item") &&
+                    ReferenceEquals(KittexIcons.GetIcon(win.RemoteControlRailButton), KittexIcons.Radio) &&
+                    Equals(win.RemoteControlRailButton.Content, "Remote sessions…") &&
+                    AutomationProperties.GetName(win.RemoteControlRailButton) == "Remote sessions",
+                "RemoteControlRailButton failed rail-item, KittexIcons.Radio, 'Remote sessions…', or AutomationProperties.Name contract.");
+
+            // Seed 1 host connection, 1 host project, and 1 local host thread for strict isolation verification
+            await win.RunInStoresForSelfCheckAsync((chat, _) =>
+            {
+                chat.SaveConnection(new ChatConnection(
+                    "conn-m10-compat",
+                    "M10 Loopback API",
+                    "qwen2.5-coder",
+                    "compatible",
+                    AccessKind: ConnectionAccessKind.NativeChat,
+                    BillingKind: BillingProfileKind.LocalEndpoint,
+                    EndpointOrigin: "http://127.0.0.1:11434",
+                    EndpointBaseUrl: "http://127.0.0.1:11434/v1",
+                    Capabilities: new EndpointCapabilities(Text: true, Streaming: true, Vision: true, Attachments: true, Tools: true, Citations: false, Audio: false)));
+                return true;
+            });
+            await win.LoadConnectionsAsync();
+
+            var projM10 = await win.CreateAndActivateProjectAsync("M10 Remote Studio", wsM10Dir, "Clean isolated workspace.");
+            string localHostThreadId = win.CurrentThread!.Id;
+            await win.RunInStoresForSelfCheckAsync((chat, ws) =>
+            {
+                chat.RenameThread(localHostThreadId, "Local Host Thread");
+                if (ws.GetThreadBinding(localHostThreadId) is { } b)
+                    ws.BindThread(localHostThreadId, b.ProjectId, b.IsPrivate, b.Draft, "Local Host Thread");
+                return true;
+            });
+            await win.RefreshThreadListAsync();
+            int baselineHostDbThreads = await win.RunInStoresForSelfCheckAsync((chat, _) => chat.ListThreads().Count);
+            Require(win.ThreadList.ItemCount == 1 && baselineHostDbThreads >= 1,
+                $"Expected 1 project-scoped local host thread before remote turns, got {win.ThreadList.ItemCount}.");
+
+            // Click RemoteControlRailButton to open RemoteControlWindow
+            win.RemoteControlRailButton!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var swOpen = Stopwatch.StartNew();
+            while (win.RemoteControlWindowForSelfCheck is null && swOpen.ElapsedMilliseconds < 2000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10);
+            }
+
+            var remoteWin = win.RemoteControlWindowForSelfCheck
+                ?? throw new InvalidOperationException("Clicking RemoteControlRailButton did not open RemoteControlWindow.");
+            await remoteWin.RefreshNowForSelfCheckAsync();
+            remoteWin.ForceLayoutForSelfCheck(1040, 700);
+            Dispatcher.UIThread.RunJobs();
+            m10Passed++;
+
+            // 15b. RemoteControlWindow Sessions + Pairing & Access views, 44.64.0.24 + bound port display, zero ToggleSwitch, zero IP TextBox & Light/Warm/Dark/HighContrast rendering
+            Require(remoteWin.RemoteSessionsTabButton is not null &&
+                    remoteWin.RemoteSessionsTabButton.Classes.Contains("segmented") &&
+                    Equals(remoteWin.RemoteSessionsTabButton.Content, "Sessions") &&
+                    remoteWin.RemotePairingTabButton is not null &&
+                    remoteWin.RemotePairingTabButton.Classes.Contains("segmented") &&
+                    Equals(remoteWin.RemotePairingTabButton.Content, "Pairing & Access"),
+                "RemoteControlWindow missing segmented 'Sessions' and 'Pairing & Access' tab buttons.");
+
+            string badgeText = remoteWin.RemoteLiveStatusBadgeText?.Text ?? "";
+            Require(badgeText.Contains("44.64.0.24", StringComparison.Ordinal) &&
+                    badgeText.Contains(portText, StringComparison.Ordinal),
+                $"RemoteLiveStatusBadgeText did not display '44.64.0.24' and bound port '{portText}': '{badgeText}'.");
+
+            remoteWin.SwitchTabInUi(showPairingTab: true);
+            remoteWin.ForceLayoutForSelfCheck(1040, 700);
+            Dispatcher.UIThread.RunJobs();
+            Require(remoteWin.IsPairingTabActiveForSelfCheck &&
+                    remoteWin.RemotePairingViewScrollViewer.IsVisible &&
+                    !remoteWin.RemoteSessionsViewGrid.IsVisible,
+                "SwitchTabInUi(true) did not activate Pairing & Access view.");
+
+            string endpointStatus = remoteWin.RemoteEndpointStatusText?.Text ?? "";
+            string certFpUi = remoteWin.RemoteCertFingerprintText?.Text ?? "";
+            string tokenHintUi = remoteWin.RemoteTokenHintText?.Text ?? "";
+            Require(endpointStatus.Contains("44.64.0.24", StringComparison.Ordinal) &&
+                    endpointStatus.Contains(portText, StringComparison.Ordinal) &&
+                    certFpUi.StartsWith("sha256:", StringComparison.Ordinal) &&
+                    tokenHintUi.StartsWith("ktx_rc_", StringComparison.Ordinal),
+                $"Pairing & Access view missing 44.64.0.24, port '{portText}', sha256: fingerprint, or ktx_rc_ token hint (status='{endpointStatus}', fp='{certFpUi}', tok='{tokenHintUi}').");
+
+            // Zero ToggleSwitch enable/disable controls and zero editable IP/port TextBoxes in RemoteControlWindow
+            Require(CountVisualOrLogicalInstances<ToggleSwitch>(remoteWin) == 0 &&
+                    !Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(remoteWin).OfType<ToggleSwitch>().Any() &&
+                    CountVisualOrLogicalInstances<TextBox>(remoteWin) == 0 &&
+                    !Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(remoteWin).OfType<TextBox>().Any(),
+                "RemoteControlWindow contained forbidden ToggleSwitch or editable IP/port TextBox controls.");
+
+            string? copiedPairCmd = null;
+            remoteWin.CustomClipboardSetterForSelfCheck = text =>
+            {
+                copiedPairCmd = text;
+                return Task.CompletedTask;
+            };
+            remoteWin.CopyUbuntuPairCommandButton!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var swCopy = Stopwatch.StartNew();
+            while (copiedPairCmd is null && swCopy.ElapsedMilliseconds < 1000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(5);
+            }
+            var pairBundle = host.ControlStore.BuildPairingBundle(portOverride: boundPort);
+            Require(!string.IsNullOrWhiteSpace(copiedPairCmd) &&
+                    copiedPairCmd!.Contains("kittex-remote pair", StringComparison.Ordinal) &&
+                    copiedPairCmd.Contains($"--port {portText}", StringComparison.Ordinal) &&
+                    copiedPairCmd.Contains(pairBundle.CertificateFingerprint, StringComparison.Ordinal) &&
+                    copiedPairCmd.Contains(pairBundle.BearerToken, StringComparison.Ordinal),
+                $"CopyUbuntuPairCommandButton did not copy valid pairing command: '{copiedPairCmd}'.");
+
+            // Verify Light, Warm, Dark (>= 4.5:1) and HighContrast (>= 7.0:1) contrast & bitmap rendering on RemoteControlWindow
+            try
+            {
+                (string Name, Func<Task> Activate, double MinRatio)[] themeChecks =
+                [
+                    ("Light", () => win.SetVisualModeAsync(KittexVisualMode.Light, persist: false), 4.5),
+                    ("Warm", () => win.SetVisualModeAsync(KittexVisualMode.Warm, persist: false), 4.5),
+                    ("Dark", () => win.SetVisualModeAsync(KittexVisualMode.Dark, persist: false), 4.5),
+                    ("HighContrast", () => { App.SetHighContrastTheme(true); return Task.CompletedTask; }, 7.0)
+                ];
+
+                foreach (var (themeName, activateTheme, minRatio) in themeChecks)
+                {
+                    await activateTheme();
+                    Dispatcher.UIThread.RunJobs();
+
+                    remoteWin.SwitchTabInUi(showPairingTab: true);
+                    remoteWin.ForceLayoutForSelfCheck(1040, 700);
+                    Dispatcher.UIThread.RunJobs();
+                    double endpointRatio = KittexBrandAccents.ComputeContrastRatio(
+                        remoteWin.RemoteEndpointStatusText?.Foreground,
+                        App.ResolveBrush("Card"));
+                    double fpRatio = KittexBrandAccents.ComputeContrastRatio(
+                        remoteWin.RemoteCertFingerprintText?.Foreground,
+                        App.ResolveBrush("Card"));
+
+                    remoteWin.SwitchTabInUi(showPairingTab: false);
+                    remoteWin.ForceLayoutForSelfCheck(1040, 700);
+                    Dispatcher.UIThread.RunJobs();
+                    double titleRatio = KittexBrandAccents.ComputeContrastRatio(
+                        remoteWin.RemoteWindowTitleHeading?.Foreground,
+                        App.ResolveBrush("Sidebar"));
+                    double headingRatio = KittexBrandAccents.ComputeContrastRatio(
+                        remoteWin.RemoteSelectedThreadHeading?.Foreground,
+                        App.ResolveBrush("Paper"));
+                    double badgeRatio = KittexBrandAccents.ComputeContrastRatio(
+                        remoteWin.RemoteLiveStatusBadgeText?.Foreground,
+                        remoteWin.RemoteLiveStatusBadge?.Background);
+
+                    Require(endpointRatio >= minRatio &&
+                            fpRatio >= minRatio &&
+                            titleRatio >= minRatio &&
+                            headingRatio >= minRatio &&
+                            badgeRatio >= minRatio,
+                        $"RemoteControlWindow {themeName} contrast fell below {minRatio:0.0}:1 (title={titleRatio:0.##}, heading={headingRatio:0.##}, badge={badgeRatio:0.##}, endpoint={endpointRatio:0.##}, fp={fpRatio:0.##}).");
+
+                    if (remoteWin.Content is Control remoteRoot)
+                    {
+                        using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(
+                            new Avalonia.PixelSize(1040, 700),
+                            new Avalonia.Vector(96, 96));
+                        var suspended = SuspendBoxShadowsForImmediateRender(remoteRoot);
+                        try
+                        {
+                            rtb.Render(remoteRoot);
+                        }
+                        finally
+                        {
+                            RestoreSuspendedBoxShadows(suspended);
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(snapshotDir) && themeName is "Light" or "Dark")
+                        {
+                            File.WriteAllBytes(
+                                Path.Combine(snapshotDir, $"m10_remote_sessions_{themeName.ToLowerInvariant()}_100dpi.png"),
+                                EncodeRenderTargetBitmapToPng(rtb));
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                App.SetHighContrastTheme(false);
+                await win.SetVisualModeAsync(KittexVisualMode.Light, persist: false);
+                remoteWin.SwitchTabInUi(showPairingTab: false);
+                remoteWin.ForceLayoutForSelfCheck(1040, 700);
+                Dispatcher.UIThread.RunJobs();
+            }
+            m10Passed++;
+
+            // 15c. Live remote Chat turn + Live remote Work turn (resolved via HostApproveOnceButton) over loopback TLS
+            _ = host.ControlStore.UpdatePolicy(
+                capabilityCeiling: RemoteCapabilityCeiling.WorkspaceWork,
+                approvalPolicy: RemoteApprovalPolicy.RequireHostApproval,
+                autoShareProjects: true,
+                actor: "ui-self-check");
+            await remoteWin.RefreshNowForSelfCheckAsync();
+            remoteWin.SwitchTabInUi(showPairingTab: false);
+            remoteWin.ForceLayoutForSelfCheck(1040, 700);
+            Dispatcher.UIThread.RunJobs();
+
+            string bearerToken = pairBundle.BearerToken;
+            string expectedCertFp = pairBundle.CertificateFingerprint;
+
+            // Live Remote Chat Turn
+            string createChatResp = await SendM10LoopbackTlsJsonAsync(
+                boundPort,
+                "POST",
+                "/api/v1/remote/threads",
+                bearerToken,
+                JsonSerializer.Serialize(new { title = "Ubuntu Remote Chat", projectId = projM10.Id, mode = "chat" }),
+                expectedCertFp);
+            string remoteChatThreadId;
+            using (var doc = JsonDocument.Parse(createChatResp))
+            {
+                remoteChatThreadId = doc.RootElement.GetProperty("thread").GetProperty("id").GetString()!;
+            }
+
+            m10Handler.EnqueueSse(
+                "data: {\"id\":\"cmpl-m10-chat\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Encrypted remote reply from 44.64.0.24 verified.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":22,\"completion_tokens\":9}}\n\n" +
+                "data: [DONE]\n\n");
+
+            var chatSseTask = ReadM10LoopbackTlsSseAsync(
+                boundPort,
+                $"/api/v1/remote/threads/{Uri.EscapeDataString(remoteChatThreadId)}/chat",
+                bearerToken,
+                JsonSerializer.Serialize(new
+                {
+                    prompt = "Verify isolated remote chat turn",
+                    connectionId = "conn-m10-compat",
+                    projectId = projM10.Id
+                }),
+                expectedCertFp);
+
+            var swChat = Stopwatch.StartNew();
+            while (!chatSseTask.IsCompleted && swChat.ElapsedMilliseconds < 4000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10);
+            }
+            var chatFrames = await chatSseTask;
+            Dispatcher.UIThread.RunJobs();
+            remoteWin.ForceLayoutForSelfCheck(1040, 700);
+            Dispatcher.UIThread.RunJobs();
+
+            Require(chatFrames.Any(static f => f.EventName == "completed") &&
+                    remoteWin.RemoteThreadsListBox.ItemCount == 1 &&
+                    CollectAllVisibleText(remoteWin.RemoteTranscriptItemsPanel).Contains("Encrypted remote reply from 44.64.0.24 verified.", StringComparison.Ordinal),
+                $"Remote Chat turn did not update RemoteThreadsListBox and RemoteTranscriptItemsPanel live (items={remoteWin.RemoteThreadsListBox.ItemCount}, text='{CollectAllVisibleText(remoteWin.RemoteTranscriptItemsPanel)}').");
+
+            // Live Remote Work Turn with pending approval resolved via HostApproveOnceButton in RemoteControlWindow
+            string createWorkResp = await SendM10LoopbackTlsJsonAsync(
+                boundPort,
+                "POST",
+                "/api/v1/remote/threads",
+                bearerToken,
+                JsonSerializer.Serialize(new { title = "Ubuntu Remote Work", projectId = projM10.Id, mode = "work" }),
+                expectedCertFp);
+            string remoteWorkThreadId;
+            using (var doc = JsonDocument.Parse(createWorkResp))
+            {
+                remoteWorkThreadId = doc.RootElement.GetProperty("thread").GetProperty("id").GetString()!;
+            }
+
+            string workToolCallsJson = JsonSerializer.Serialize(new object[]
+            {
+                new
+                {
+                    index = 0,
+                    id = "call_m10_edit_1",
+                    type = "function",
+                    function = new
+                    {
+                        name = "edit_file",
+                        arguments = JsonSerializer.Serialize(new
+                        {
+                            path = "remote-approved.md",
+                            content = "# Approved From Windows Host\nLive approval verified.\n"
+                        })
+                    }
+                }
+            });
+            m10Handler.EnqueueSse(
+                $"data: {{\"id\":\"cmpl-m10-w1\",\"choices\":[{{\"index\":0,\"delta\":{{\"tool_calls\":{workToolCallsJson}}},\"finish_reason\":\"tool_calls\"}}],\"usage\":{{\"prompt_tokens\":36,\"completion_tokens\":20}}}}\n\n" +
+                "data: [DONE]\n\n");
+            m10Handler.EnqueueSse(
+                "data: {\"id\":\"cmpl-m10-w2\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Completed remote workspace edit after host approval.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":54,\"completion_tokens\":12}}\n\n" +
+                "data: [DONE]\n\n");
+
+            var workSseTask = ReadM10LoopbackTlsSseAsync(
+                boundPort,
+                $"/api/v1/remote/threads/{Uri.EscapeDataString(remoteWorkThreadId)}/work",
+                bearerToken,
+                JsonSerializer.Serialize(new
+                {
+                    prompt = "Create remote-approved.md in workspace",
+                    projectId = projM10.Id,
+                    connectionId = "conn-m10-compat",
+                    policy = "ask_before_edits_and_commands",
+                    waitForLiveApproval = true
+                }),
+                expectedCertFp);
+
+            var swWaitApp = Stopwatch.StartNew();
+            while (swWaitApp.ElapsedMilliseconds < 4000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                if (remoteWin.RemotePendingApprovalBanner is { IsVisible: true } &&
+                    remoteWin.HostApproveOnceButton is { IsVisible: true, IsEnabled: true })
+                {
+                    break;
+                }
+                if (workSseTask.IsFaulted)
+                    await workSseTask;
+                await Task.Delay(10);
+            }
+
+            Require(remoteWin.RemotePendingApprovalBanner.IsVisible &&
+                    remoteWin.HostApproveOnceButton.IsVisible &&
+                    (remoteWin.RemotePendingApprovalPolicyHintText?.Text ?? "").Contains("Host approval required", StringComparison.Ordinal),
+                "RemoteControlWindow did not display RemotePendingApprovalBanner and HostApproveOnceButton when remote Work paused for approval.");
+
+            // Click HostApproveOnceButton in RemoteControlWindow to unblock the live remote SSE stream!
+            remoteWin.HostApproveOnceButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+            var swWorkDone = Stopwatch.StartNew();
+            while (!workSseTask.IsCompleted && swWorkDone.ElapsedMilliseconds < 5000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10);
+            }
+
+            var workFrames = await workSseTask;
+            Dispatcher.UIThread.RunJobs();
+            remoteWin.ForceLayoutForSelfCheck(1040, 700);
+            Dispatcher.UIThread.RunJobs();
+
+            string approvedFilePath = Path.Combine(wsM10Dir, "remote-approved.md");
+            string remoteTranscriptText = CollectAllVisibleText(remoteWin.RemoteTranscriptItemsPanel);
+            Require(workFrames.Any(static f => f.EventName == "approval_required") &&
+                    workFrames.Any(static f => f.EventName == "approval_resolved") &&
+                    workFrames.Any(static f => f.EventName == "completed") &&
+                    File.Exists(approvedFilePath) &&
+                    !remoteWin.RemotePendingApprovalBanner.IsVisible &&
+                    remoteWin.RemoteThreadsListBox.ItemCount == 2 &&
+                    remoteTranscriptText.Contains("Completed remote workspace edit after host approval.", StringComparison.Ordinal),
+                $"HostApproveOnceButton resolution did not complete live remote Work stream and update RemoteControlWindow (items={remoteWin.RemoteThreadsListBox.ItemCount}, bannerVis={remoteWin.RemotePendingApprovalBanner.IsVisible}, fileExists={File.Exists(approvedFilePath)}, transcript='{remoteTranscriptText}').");
+
+            // Regression check (Gate 2 Shard 2): command_delta live streaming + completed command BodyText deduplication & buffer eviction
+            string cmdExeForM10 = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            string cmdToolCallsJson = JsonSerializer.Serialize(new object[]
+            {
+                new
+                {
+                    index = 0,
+                    id = "call_m10_cmd_dedup_1",
+                    type = "function",
+                    function = new
+                    {
+                        name = "run_command",
+                        arguments = JsonSerializer.Serialize(new
+                        {
+                            executable = cmdExeForM10,
+                            arguments = new[] { "/V:ON", "/c", "set A=M10_STDOUT& set B=_DEDUP_CANARY_9941& echo !A!!B!" },
+                            workingDirectory = ".",
+                            expectedEffects = "Verify live command_delta eviction and stdout deduplication"
+                        })
+                    }
+                }
+            });
+            m10Handler.EnqueueSse(
+                $"data: {{\"id\":\"cmpl-m10-cmd1\",\"choices\":[{{\"index\":0,\"delta\":{{\"tool_calls\":{cmdToolCallsJson}}},\"finish_reason\":\"tool_calls\"}}],\"usage\":{{\"prompt_tokens\":40,\"completion_tokens\":24}}}}\n\n" +
+                "data: [DONE]\n\n");
+            m10Handler.EnqueueSse(
+                "data: {\"id\":\"cmpl-m10-cmd2\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Command output verified once.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":62,\"completion_tokens\":10}}\n\n" +
+                "data: [DONE]\n\n");
+
+            var cmdWorkSseTask = ReadM10LoopbackTlsSseAsync(
+                boundPort,
+                $"/api/v1/remote/threads/{Uri.EscapeDataString(remoteWorkThreadId)}/work",
+                bearerToken,
+                JsonSerializer.Serialize(new
+                {
+                    prompt = "Run command stdout deduplication check",
+                    projectId = projM10.Id,
+                    connectionId = "conn-m10-compat",
+                    policy = "auto_within_project_scope",
+                    waitForLiveApproval = false
+                }),
+                expectedCertFp);
+
+            var swCmdDone = Stopwatch.StartNew();
+            while (!cmdWorkSseTask.IsCompleted && swCmdDone.ElapsedMilliseconds < 5000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10);
+            }
+
+            var cmdWorkFrames = await cmdWorkSseTask;
+            Dispatcher.UIThread.RunJobs();
+            remoteWin.ForceLayoutForSelfCheck(1040, 700);
+            Dispatcher.UIThread.RunJobs();
+
+            // Expand any collapsed command details cards in RemoteTranscriptItemsPanel so codeBorder stdout is visible
+            while (FindFirstButtonByContentContains(remoteWin.RemoteTranscriptItemsPanel, "Show details") is { } showDetailsBtn)
+            {
+                showDetailsBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+            }
+            remoteWin.ForceLayoutForSelfCheck(1040, 700);
+            Dispatcher.UIThread.RunJobs();
+
+            string expandedCmdTranscript = CollectAllVisibleText(remoteWin.RemoteTranscriptItemsPanel);
+            const string dedupCanary = "M10_STDOUT_DEDUP_CANARY_9941";
+            int canaryOccurrences = 0;
+            int searchIdx = 0;
+            while ((searchIdx = expandedCmdTranscript.IndexOf(dedupCanary, searchIdx, StringComparison.Ordinal)) >= 0)
+            {
+                canaryOccurrences++;
+                searchIdx += dedupCanary.Length;
+            }
+
+            Require(cmdWorkFrames.Any(static f => f.EventName == "command_delta") &&
+                    cmdWorkFrames.Any(static f => f.EventName == "completed") &&
+                    canaryOccurrences == 1 &&
+                    remoteWin.LiveCommandBufferCountForSelfCheck == 0,
+                $"RemoteControlWindow command_delta deduplication or eviction failed (hasCommandDelta={cmdWorkFrames.Any(static f => f.EventName == "command_delta")}, canaryOccurrences={canaryOccurrences}, liveBufCount={remoteWin.LiveCommandBufferCountForSelfCheck}, transcript='{expandedCmdTranscript}').");
+            m10Passed++;
+
+            // 15d. Strict Zero-Leakage into MainWindow (ThreadList, SearchInput, TasksPopoverButton, and host SQLite stores)
+            await win.RefreshThreadListAsync();
+            await win.SwitchSurfaceModeAsync(WorkSurfaceMode.Work);
+            await win.RefreshWorkSurfaceAsync();
+            win.ForceLayoutForSelfCheck(1360, 860);
+            Dispatcher.UIThread.RunJobs();
+
+            string hostThreadListText = CollectAllVisibleText(win.ThreadList);
+            Require(win.ThreadList.ItemCount == 1 &&
+                    hostThreadListText.Contains("Local Host Thread", StringComparison.Ordinal) &&
+                    !hostThreadListText.Contains("Ubuntu Remote", StringComparison.Ordinal),
+                $"Remote threads leaked into MainWindow.ThreadList (count={win.ThreadList.ItemCount}, text='{hostThreadListText}').");
+
+            string tasksPopoverText = CollectAllVisibleText(win.TasksPopoverListPanel);
+            Require(win.SelectedWorkTask is null &&
+                    FindAllButtonsByTagPrefix(win.TasksPopoverListPanel, "task-select:").Count == 0 &&
+                    tasksPopoverText.Contains("No running or past Work tasks yet", StringComparison.Ordinal) &&
+                    Equals(win.TasksPopoverButton.Content, "Tasks"),
+                $"Remote Work tasks leaked into MainWindow.TasksPopoverButton or SelectedWorkTask (selectedTask={win.SelectedWorkTask?.Id}, popoverText='{tasksPopoverText}', btnContent='{win.TasksPopoverButton.Content}').");
+
+            win.SearchInput.Text = "Ubuntu Remote";
+            Dispatcher.UIThread.RunJobs();
+            await win.RefreshThreadListAsync();
+            Dispatcher.UIThread.RunJobs();
+            Require(win.ThreadList.ItemCount == 0 && win.NoThreads.IsVisible,
+                $"Searching 'Ubuntu Remote' in MainWindow.SearchInput matched isolated remote threads (items={win.ThreadList.ItemCount}, noThreadsVis={win.NoThreads.IsVisible})!");
+
+            win.SearchInput.Text = "Encrypted remote reply";
+            Dispatcher.UIThread.RunJobs();
+            await win.RefreshThreadListAsync();
+            Dispatcher.UIThread.RunJobs();
+            Require(win.ThreadList.ItemCount == 0,
+                "Searching remote assistant reply text in MainWindow.SearchInput matched isolated remote turns!");
+
+            win.SearchInput.Text = "";
+            Dispatcher.UIThread.RunJobs();
+            await win.RefreshThreadListAsync();
+            Dispatcher.UIThread.RunJobs();
+            Require(win.ThreadList.ItemCount == 1,
+                "Clearing MainWindow.SearchInput did not restore single Local Host Thread.");
+
+            var (hostDbThreads, hostRemoteTitleMatch, hostDbTasks, hostDbCards) = await win.RunInStoresForSelfCheckAsync((chat, ws) =>
+            {
+                var allHostThreads = chat.ListThreads();
+                bool anyRemoteTitle = allHostThreads.Any(static t => t.Title.Contains("Ubuntu Remote", StringComparison.OrdinalIgnoreCase));
+                return (allHostThreads.Count, anyRemoteTitle, ws.ListWorkTasks(projM10.Id).Count, ws.ListConversationArtifactCards().Count);
+            });
+            Require(hostDbThreads == baselineHostDbThreads && !hostRemoteTitleMatch && hostDbTasks == 0 && hostDbCards == 0,
+                $"Host SQLite stores contaminated by remote session (threads={hostDbThreads} vs baseline={baselineHostDbThreads}, anyRemoteTitle={hostRemoteTitleMatch}, tasks={hostDbTasks}, cards={hostDbCards}).");
+            m10Passed++;
+        }
+        finally
+        {
+            App.SetHighContrastTheme(false);
+            await win.DisposeStoresForSelfCheckAsync();
+        }
+
+        return m10Passed;
+    }
+
+    private static async Task<string> SendM10LoopbackTlsJsonAsync(
+        int port,
+        string method,
+        string path,
+        string bearerToken,
+        string? jsonBody,
+        string expectedFingerprint)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+        string? actualFp = null;
+        await using var ssl = new SslStream(
+            tcp.GetStream(),
+            leaveInnerStreamOpen: false,
+            (_, cert, _, _) =>
+            {
+                if (cert is not null)
+                {
+                    using var cert2 = cert as X509Certificate2 ?? new X509Certificate2(cert);
+                    actualFp = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(cert2.RawDataMemory.Span));
+                }
+                return string.Equals(actualFp, expectedFingerprint, StringComparison.OrdinalIgnoreCase);
+            });
+
+        await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        {
+            TargetHost = "localhost",
+            EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+            CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+        }).ConfigureAwait(false);
+
+        byte[] bodyBytes = jsonBody is null ? [] : Utf8NoBom.GetBytes(jsonBody);
+        var req = new StringBuilder();
+        req.Append($"{method} {path} HTTP/1.1\r\n");
+        req.Append($"Host: 127.0.0.1:{port}\r\n");
+        req.Append($"Authorization: Bearer {bearerToken}\r\n");
+        req.Append("Connection: close\r\n");
+        if (bodyBytes.Length > 0)
+        {
+            req.Append("Content-Type: application/json; charset=utf-8\r\n");
+            req.Append($"Content-Length: {bodyBytes.Length.ToString(CultureInfo.InvariantCulture)}\r\n");
+        }
+        req.Append("\r\n");
+
+        byte[] headerBytes = Encoding.ASCII.GetBytes(req.ToString());
+        await ssl.WriteAsync(headerBytes).ConfigureAwait(false);
+        if (bodyBytes.Length > 0)
+            await ssl.WriteAsync(bodyBytes).ConfigureAwait(false);
+        await ssl.FlushAsync().ConfigureAwait(false);
+
+        using var ms = new MemoryStream();
+        await ssl.CopyToAsync(ms).ConfigureAwait(false);
+        string rawResp = Utf8NoBom.GetString(ms.ToArray());
+        int splitIdx = rawResp.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        Require(splitIdx > 0, $"Malformed HTTP response from {path}: {rawResp}");
+        string statusLine = rawResp[..rawResp.IndexOf("\r\n", StringComparison.Ordinal)];
+        Require(statusLine.Contains(" 200 ", StringComparison.Ordinal) || statusLine.Contains(" 201 ", StringComparison.Ordinal),
+            $"Expected HTTP 200/201 from {method} {path}, got '{statusLine}': {rawResp[(splitIdx + 4)..]}");
+        return rawResp[(splitIdx + 4)..];
+    }
+
+    private static async Task<List<(string EventName, string DataJson)>> ReadM10LoopbackTlsSseAsync(
+        int port,
+        string path,
+        string bearerToken,
+        string jsonBody,
+        string expectedFingerprint)
+    {
+        return await Task.Run(async () =>
+        {
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+            string? actualFp = null;
+            await using var ssl = new SslStream(
+                tcp.GetStream(),
+                leaveInnerStreamOpen: false,
+                (_, cert, _, _) =>
+                {
+                    if (cert is not null)
+                    {
+                        using var cert2 = cert as X509Certificate2 ?? new X509Certificate2(cert);
+                        actualFp = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(cert2.RawDataMemory.Span));
+                    }
+                    return string.Equals(actualFp, expectedFingerprint, StringComparison.OrdinalIgnoreCase);
+                });
+
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = "localhost",
+                EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+            }).ConfigureAwait(false);
+
+            byte[] bodyBytes = Utf8NoBom.GetBytes(jsonBody);
+            string reqHeaders =
+                $"POST {path} HTTP/1.1\r\n" +
+                $"Host: 127.0.0.1:{port}\r\n" +
+                $"Authorization: Bearer {bearerToken}\r\n" +
+                "Accept: text/event-stream\r\n" +
+                "Content-Type: application/json; charset=utf-8\r\n" +
+                $"Content-Length: {bodyBytes.Length.ToString(CultureInfo.InvariantCulture)}\r\n" +
+                "Connection: close\r\n\r\n";
+
+            await ssl.WriteAsync(Encoding.ASCII.GetBytes(reqHeaders)).ConfigureAwait(false);
+            await ssl.WriteAsync(bodyBytes).ConfigureAwait(false);
+            await ssl.FlushAsync().ConfigureAwait(false);
+
+            using var reader = new StreamReader(ssl, Utf8NoBom, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+            string? statusLine = await reader.ReadLineAsync().ConfigureAwait(false);
+            Require(statusLine is not null && statusLine.Contains(" 200 ", StringComparison.Ordinal),
+                $"Expected HTTP 200 SSE stream on {path}, got '{statusLine}'.");
+
+            while (true)
+            {
+                string? hdr = await reader.ReadLineAsync().ConfigureAwait(false);
+                if (string.IsNullOrEmpty(hdr))
+                    break;
+            }
+
+            var frames = new List<(string EventName, string DataJson)>();
+            string currentEvent = "message";
+            var dataSb = new StringBuilder();
+
+            while (true)
+            {
+                string? line = await reader.ReadLineAsync().ConfigureAwait(false);
+                if (line is null)
+                    break;
+                if (line.Length == 0)
+                {
+                    if (dataSb.Length > 0)
+                    {
+                        string payload = dataSb.ToString().TrimEnd('\r', '\n');
+                        frames.Add((currentEvent, payload));
+                        dataSb.Clear();
+                        if (string.Equals(currentEvent, "done", StringComparison.Ordinal))
+                            break;
+                        currentEvent = "message";
+                    }
+                    continue;
+                }
+                if (line.StartsWith(':'))
+                    continue;
+                if (line.StartsWith("event:", StringComparison.Ordinal))
+                {
+                    currentEvent = line["event:".Length..].Trim();
+                }
+                else if (line.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    dataSb.AppendLine(line["data:".Length..].TrimStart());
+                }
+            }
+
+            return frames;
+        }).ConfigureAwait(false);
     }
 
     private static async Task VerifyM9VisualCraftAndMarkdownSelectionAsync(

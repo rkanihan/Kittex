@@ -755,12 +755,12 @@ public static class Tier4ScenarioTests
                 ctx.Require(File.Exists(exePath), "Target Kittex.exe exists");
 
                 var parsed = ChecklistAuditor.ParseChecklistFile(checklistPath);
-                ctx.Equal(parsed.TaskCountText, "149 of 166 tasks complete", "#task-count exact text");
-                ctx.Equal(parsed.MilestoneCountText, "7 of 10 milestones complete", "#milestone-count exact text");
-                ctx.Equal(parsed.ProgressValue, 149, "progress.value == 149");
-                ctx.Equal(parsed.ProgressMax, 166, "progress.max == 166");
-                ctx.Equal(parsed.Checkboxes.Count, 166, "166 total checkboxes");
-                ctx.Equal(parsed.Checkboxes.Values.Count(static c => c), 149, "149 total checked checkboxes");
+                ctx.Equal(parsed.TaskCountText, "157 of 174 tasks complete", "#task-count exact text");
+                ctx.Equal(parsed.MilestoneCountText, "8 of 11 milestones complete", "#milestone-count exact text");
+                ctx.Equal(parsed.ProgressValue, 157, "progress.value == 157");
+                ctx.Equal(parsed.ProgressMax, 174, "progress.max == 174");
+                ctx.Equal(parsed.Checkboxes.Count, 174, "174 total checkboxes");
+                ctx.Equal(parsed.Checkboxes.Values.Count(static c => c), 157, "157 total checked checkboxes");
 
                 foreach (var (mId, (done, total)) in ChecklistAuditor.ExpectedMilestoneCounts)
                 {
@@ -781,7 +781,7 @@ public static class Tier4ScenarioTests
                 }
 
                 var planHtml = File.ReadAllText(planPath, Encoding.UTF8);
-                for (var m = 0; m <= 9; m++)
+                for (var m = 0; m <= 10; m++)
                 {
                     ctx.Contains(planHtml, $"id=\"m{m}\"", $"development-plan.html contains anchor #m{m}");
                 }

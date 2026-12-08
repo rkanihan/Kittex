@@ -666,12 +666,13 @@ internal static class M9PerformanceAndA11yChecks
         string appAxaml = File.ReadAllText(appAxamlPath, Encoding.UTF8);
         string brandAccents = File.ReadAllText(brandAccentsPath, Encoding.UTF8);
 
-        // Verify Light (RequestedThemeVariant="Light" + Default) + HighContrast ThemeDictionaries (and zero unrequested Dark theme)
+        // Verify Light default startup (RequestedThemeVariant="Light" + Default/Light) plus Warm, Dark, and HighContrast ThemeDictionaries
         Require(appAxaml.Contains("RequestedThemeVariant=\"Light\"", StringComparison.Ordinal) &&
                 (appAxaml.Contains("x:Key=\"Default\"", StringComparison.Ordinal) || appAxaml.Contains("x:Key=\"Light\"", StringComparison.Ordinal)) &&
-                appAxaml.Contains("HighContrastTheme", StringComparison.Ordinal) &&
-                !appAxaml.Contains("x:Key=\"Dark\"", StringComparison.Ordinal),
-            "App.axaml must declare Light/Default and HighContrast ThemeDictionaries without an unrequested Dark theme.");
+                appAxaml.Contains("WarmTheme", StringComparison.Ordinal) &&
+                appAxaml.Contains("x:Key=\"Dark\"", StringComparison.Ordinal) &&
+                appAxaml.Contains("HighContrastTheme", StringComparison.Ordinal),
+            "App.axaml must declare Light/Default startup plus Warm, Dark, and HighContrast ThemeDictionaries.");
 
         // Verify WCAG AA (>= 4.5:1) contrast across Light theme readable text & semantic pairs
         (string FgHex, string BgHex, double MinRatio, string Label)[] contrastPairs =

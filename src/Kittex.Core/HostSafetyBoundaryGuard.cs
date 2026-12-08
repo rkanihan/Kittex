@@ -34,6 +34,12 @@ public static partial class HostSafetyBoundaryGuard
         "workspace.db-wal",
         "workspace.db-shm",
         "workspace.db.lock",
+        "remote_control.db",
+        "remote_control.db-wal",
+        "remote_control.db-shm",
+        "remote_control.db.lock",
+        "remote-cert.pfx.dpapi",
+        "remote-secrets.dpapi",
         "desktop-session.lock",
         "authorized_keys",
         "logins.json",
@@ -495,7 +501,7 @@ public static partial class HostSafetyBoundaryGuard
         string normalized = ScopedFileExplorer.TrimTrailingSeparator(fullPath).Replace('/', '\\');
         string fileName = Path.GetFileName(normalized);
 
-        // 1. Active Kittex profile directory (lexical & physical)
+        // 1. Active Kittex profile directory (lexical & physical, plus parent host <profileDir> when active store is <profileDir>\remote-control)
         if (!string.IsNullOrWhiteSpace(activeKittexProfileDir))
         {
             string canonicalProfile = ScopedFileExplorer.TrimTrailingSeparator(Path.GetFullPath(activeKittexProfileDir.Trim()));
@@ -513,6 +519,25 @@ public static partial class HostSafetyBoundaryGuard
                 throw new WorkspaceValidationException(
                     "blocked_protected_path",
                     $"Access to active Kittex profile directory ('{fileName}') is unconditionally blocked.");
+            }
+
+            if (TryGetParentHostProfileIfRemoteControl(canonicalProfile, out string parentProfile))
+            {
+                if (ScopedFileExplorer.IsSameOrDescendantPath(normalized, parentProfile))
+                {
+                    throw new WorkspaceValidationException(
+                        "blocked_protected_path",
+                        $"Access to parent Kittex host profile directory ('{fileName}') is unconditionally blocked.");
+                }
+
+                string physicalParentProfile = ScopedFileExplorer.ResolvePhysicalPathSegmentWise(parentProfile);
+                if (!string.IsNullOrWhiteSpace(physicalParentProfile) &&
+                    ScopedFileExplorer.IsSameOrDescendantPath(normalized, physicalParentProfile))
+                {
+                    throw new WorkspaceValidationException(
+                        "blocked_protected_path",
+                        $"Access to parent Kittex host profile directory ('{fileName}') is unconditionally blocked.");
+                }
             }
         }
 
@@ -538,6 +563,7 @@ public static partial class HostSafetyBoundaryGuard
             if (ProtectedExactFileNames.Contains(fileName) ||
                 fileName.StartsWith("conversations.db", StringComparison.OrdinalIgnoreCase) ||
                 fileName.StartsWith("workspace.db", StringComparison.OrdinalIgnoreCase) ||
+                fileName.StartsWith("remote_control.db", StringComparison.OrdinalIgnoreCase) ||
                 fileName.EndsWith(".kdbx", StringComparison.OrdinalIgnoreCase) ||
                 fileName.EndsWith(".1pux", StringComparison.OrdinalIgnoreCase))
             {
@@ -597,6 +623,39 @@ public static partial class HostSafetyBoundaryGuard
                 "blocked_protected_path",
                 "Access to Firefox profile credential/cookie store is unconditionally blocked.");
         }
+    }
+
+    private static bool TryGetParentHostProfileIfRemoteControl(string canonicalProfile, out string parentProfile)
+    {
+        parentProfile = "";
+        if (string.IsNullOrWhiteSpace(canonicalProfile))
+            return false;
+
+        string leaf = Path.GetFileName(canonicalProfile);
+        if (!string.Equals(leaf, "remote-control", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        string? rawParent = Path.GetDirectoryName(canonicalProfile);
+        if (string.IsNullOrWhiteSpace(rawParent))
+            return false;
+
+        string trimmedParent = ScopedFileExplorer.TrimTrailingSeparator(rawParent);
+        if (string.IsNullOrWhiteSpace(trimmedParent))
+            return false;
+
+        string? pathRoot = Path.GetPathRoot(trimmedParent);
+        if (!string.IsNullOrWhiteSpace(pathRoot))
+        {
+            string trimmedRoot = ScopedFileExplorer.TrimTrailingSeparator(pathRoot);
+            if (string.Equals(trimmedParent, pathRoot, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmedParent, trimmedRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        parentProfile = trimmedParent;
+        return true;
     }
 
     private static bool IsBoundaryMatch(string path, string segmentPattern)
@@ -691,7 +750,21 @@ public static partial class HostSafetyBoundaryGuard
             }
         }
 
-        foreach (string protectedFile in new[] { "test-vault.bin", "vault.bin", "conversations.db", "workspace.db", "Login Data", "Local State", "key4.db", "logins.json", ".kdbx" })
+        foreach (string protectedFile in new[]
+                 {
+                     "test-vault.bin",
+                     "vault.bin",
+                     "conversations.db",
+                     "workspace.db",
+                     "remote_control.db",
+                     "remote-cert.pfx.dpapi",
+                     "remote-secrets.dpapi",
+                     "Login Data",
+                     "Local State",
+                     "key4.db",
+                     "logins.json",
+                     ".kdbx"
+                 })
         {
             if (expanded.Contains(protectedFile, StringComparison.OrdinalIgnoreCase))
             {
@@ -711,6 +784,18 @@ public static partial class HostSafetyBoundaryGuard
                 throw new WorkspaceValidationException(
                     "blocked_protected_command",
                     "PowerShell command references the active Kittex profile directory.");
+            }
+
+            if (TryGetParentHostProfileIfRemoteControl(normProf, out string parentProf))
+            {
+                string fwdParent = parentProf.Replace('\\', '/');
+                if (expanded.Contains(parentProf, StringComparison.OrdinalIgnoreCase) ||
+                    expanded.Contains(fwdParent, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new WorkspaceValidationException(
+                        "blocked_protected_command",
+                        "PowerShell command references the parent Kittex host profile directory.");
+                }
             }
         }
 

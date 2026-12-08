@@ -207,7 +207,7 @@ internal static class Program
 
     public static IReadOnlyList<E2ETestCase> BuildFullRegistry()
     {
-        var list = new List<E2ETestCase>(330);
+        var list = new List<E2ETestCase>(350);
         list.AddRange(Tier1FeatureTests.GetTests());
         list.AddRange(Tier2BoundaryTests.GetTests());
         list.AddRange(Tier3PairwiseTests.GetTests());
@@ -216,6 +216,7 @@ internal static class Program
         list.AddRange(M6ArtifactTests.GetTests());
         list.AddRange(M7ConnectorTests.GetTests());
         list.AddRange(M8AutomationTests.GetTests());
+        list.AddRange(M10RemoteControlTests.GetTests());
         return list;
     }
 
@@ -260,12 +261,12 @@ internal static class Program
         }
 
         // (a) Registry integrity & zero-assertion guard
-        await RunStepAsync("Registry counts, feature coverage (F1..F23), uniqueness, and zero-assertion guard", async () =>
+        await RunStepAsync("Registry counts, feature coverage (F1..F24), uniqueness, and zero-assertion guard", async () =>
         {
             string[] expectedFeatures =
             [
                 "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10",
-                "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23"
+                "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24"
             ];
             var t1 = allTests.Where(static t => t.Tier == 1).ToArray();
             var t2 = allTests.Where(static t => t.Tier == 2).ToArray();
@@ -273,12 +274,12 @@ internal static class Program
             var t4 = allTests.Where(static t => t.Tier == 4).ToArray();
             var t5 = allTests.Where(static t => t.Tier == 5).ToArray();
 
-            SelfRequire(t1.Length == 122, $"Tier 1 requires == 122 tests, found {t1.Length}");
-            SelfRequire(t2.Length == 119, $"Tier 2 requires == 119 tests, found {t2.Length}");
-            SelfRequire(t3.Length == 28, $"Tier 3 requires == 28 tests, found {t3.Length}");
-            SelfRequire(t4.Length == 24, $"Tier 4 requires == 24 tests, found {t4.Length}");
-            SelfRequire(t5.Length == 34, $"Tier 5 requires == 34 tests, found {t5.Length}");
-            SelfRequire(allTests.Count == 327, $"Total registry requires == 327 tests, found {allTests.Count}");
+            SelfRequire(t1.Length == 127, $"Tier 1 requires == 127 tests, found {t1.Length}");
+            SelfRequire(t2.Length == 124, $"Tier 2 requires == 124 tests, found {t2.Length}");
+            SelfRequire(t3.Length == 29, $"Tier 3 requires == 29 tests, found {t3.Length}");
+            SelfRequire(t4.Length == 26, $"Tier 4 requires == 26 tests, found {t4.Length}");
+            SelfRequire(t5.Length == 36, $"Tier 5 requires == 36 tests, found {t5.Length}");
+            SelfRequire(allTests.Count == 342, $"Total registry requires == 342 tests, found {allTests.Count}");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var test in allTests)
@@ -309,8 +310,8 @@ internal static class Program
                 SelfRequire(c5 >= 1, $"Tier 5 must exercise feature {f}, found {c5}");
             }
 
-            // Verify ChecklistAuditor mathematical partitioning (149 + 17 == 166, zero overlap)
-            SelfRequire(ChecklistAuditor.ExpectedCheckedTaskIds.Count == 149, "ExpectedCheckedTaskIds must be 149");
+            // Verify ChecklistAuditor mathematical partitioning (157 + 17 == 174, zero overlap)
+            SelfRequire(ChecklistAuditor.ExpectedCheckedTaskIds.Count == 157, "ExpectedCheckedTaskIds must be 157");
             SelfRequire(ChecklistAuditor.ExpectedUncheckedTaskIds.Count == 17, "ExpectedUncheckedTaskIds must be 17");
             var overlap = ChecklistAuditor.ExpectedCheckedTaskIds
                 .Intersect(ChecklistAuditor.ExpectedUncheckedTaskIds, StringComparer.Ordinal)

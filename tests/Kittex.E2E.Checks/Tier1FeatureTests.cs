@@ -1824,20 +1824,20 @@ public static class Tier1FeatureTests
             "T1-F10-04",
             1,
             ["F10"],
-            "Development checklist HTML displays 149 of 166 completed tasks and 7 of 10 milestones matching checked inputs",
+            "Development checklist HTML displays 157 of 174 completed tasks and 8 of 11 milestones matching checked inputs",
             ctx =>
             {
                 var checklistPath = Path.Combine(ctx.RepoRoot, "docs", "development-checklist.html");
                 ctx.Require(File.Exists(checklistPath), $"Expected '{checklistPath}' to exist.");
                 var parsed = ChecklistAuditor.ParseChecklistFile(checklistPath);
 
-                ctx.Equal(parsed.Checkboxes.Count, 166, "Total checkbox inputs in development-checklist.html");
+                ctx.Equal(parsed.Checkboxes.Count, 174, "Total checkbox inputs in development-checklist.html");
                 var checkedCount = parsed.Checkboxes.Values.Count(static v => v);
-                ctx.Equal(checkedCount, 149, "Checked checkbox count in development-checklist.html");
-                ctx.Equal(parsed.TaskCountText, "149 of 166 tasks complete", "#task-count summary text");
-                ctx.Equal(parsed.MilestoneCountText, "7 of 10 milestones complete", "#milestone-count summary text");
-                ctx.Equal(parsed.ProgressValue, 149, "<progress value>");
-                ctx.Equal(parsed.ProgressMax, 166, "<progress max>");
+                ctx.Equal(checkedCount, 157, "Checked checkbox count in development-checklist.html");
+                ctx.Equal(parsed.TaskCountText, "157 of 174 tasks complete", "#task-count summary text");
+                ctx.Equal(parsed.MilestoneCountText, "8 of 11 milestones complete", "#milestone-count summary text");
+                ctx.Equal(parsed.ProgressValue, 157, "<progress value>");
+                ctx.Equal(parsed.ProgressMax, 174, "<progress max>");
                 return Task.CompletedTask;
             }),
 

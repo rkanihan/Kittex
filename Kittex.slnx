@@ -4,4 +4,5 @@
   <Project Path="src/Kittex.DocumentWorker/Kittex.DocumentWorker.csproj" />
   <Project Path="src/Kittex.PluginHost/Kittex.PluginHost.csproj" />
   <Project Path="src/Kittex.Desktop/Kittex.Desktop.csproj" />
+  <Project Path="src/Kittex.Installer/Kittex.Installer.csproj" />
 </Solution>

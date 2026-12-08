@@ -1,0 +1,154 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Kittex.Installer.InstallerWindow"
+        Title="Kittex Setup"
+        Icon="/Assets/Kittex.ico"
+        Width="520"
+        Height="250"
+        MinWidth="460"
+        MinHeight="230"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Paper}"
+        Foreground="{DynamicResource Ink}">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Minimal Header -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource Sidebar}"
+            BorderBrush="{DynamicResource Rule}"
+            BorderThickness="0,0,0,1"
+            Padding="24,16">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <TextBlock x:Name="InstallerHeadingText"
+                   Text="Kittex Setup"
+                   FontFamily="{DynamicResource DisplayFont}"
+                   FontSize="21"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource Ink}"
+                   VerticalAlignment="Center" />
+        <Viewbox Width="54"
+                 Height="22"
+                 Stretch="Uniform"
+                 VerticalAlignment="Center"
+                 IsHitTestVisible="False"
+                 AutomationProperties.AccessibilityView="Raw">
+          <Canvas Width="96" Height="40">
+            <Path Data="M 8,31 Q 30,27 52,19 Q 70,13 88,9 M 38,24 Q 33,17 26,14 M 62,16 Q 67,23 75,25"
+                  Stroke="{DynamicResource AccentRose}"
+                  StrokeThickness="1.35"
+                  StrokeLineCap="Round"
+                  StrokeJoin="Round" />
+            <Path Data="M 71,13 Q 77,6 84,8 Q 79,14 71,13 Z M 74,25 Q 81,23 85,27 Q 78,29 74,25 Z M 14,30 Q 19,24 25,26 Q 20,31 14,30 Z"
+                  Fill="{DynamicResource RuleStrong}" />
+            <Path Data="M 50,18 C 45,20 43,15 47,13 C 42,11 45,6 49,8 C 49,3 55,3 55,8 C 59,5 62,10 58,13 C 63,14 60,20 55,18 C 55,23 50,23 50,18 Z M 24,15 C 20,16 19,12 22,11 C 18,9 21,5 24,7 C 24,3 29,3 29,7 C 32,5 35,9 31,11 C 35,12 33,16 29,15 C 29,19 24,19 24,15 Z"
+                  Fill="{DynamicResource Blossom}"
+                  Stroke="{DynamicResource AccentRose}"
+                  StrokeThickness="1.15" />
+            <Path Data="M 51.3,13 A 1.5,1.5 0 1 0 54.3,13 A 1.5,1.5 0 1 0 51.3,13 Z M 25.5,11 A 1.2,1.2 0 1 0 27.9,11 A 1.2,1.2 0 1 0 25.5,11 Z"
+                  Fill="{DynamicResource AccentRose}" />
+          </Canvas>
+        </Viewbox>
+      </StackPanel>
+    </Border>
+
+    <!-- Single-Screen Body -->
+    <Panel Grid.Row="1" Margin="24,20">
+      <!-- Install View -->
+      <StackPanel x:Name="InstallPanel" Spacing="12" VerticalAlignment="Center">
+        <StackPanel x:Name="InstallLocationSection" Spacing="8">
+          <TextBlock Text="Install location"
+                     FontSize="13"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource Ink}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="InstallDirTextBox"
+                     Grid.Column="0"
+                     Text="C:\Program Files\Kittex"
+                     AutomationProperties.Name="Installation folder" />
+            <Button x:Name="BrowseInstallDirButton"
+                    Grid.Column="1"
+                    Content="Browse…"
+                    Click="OnBrowseInstallDirClicked"
+                    AutomationProperties.Name="Browse installation folder" />
+          </Grid>
+        </StackPanel>
+
+        <StackPanel x:Name="InstallProgressSection" Spacing="10" IsVisible="False">
+          <TextBlock x:Name="InstallStatusText"
+                     Text="Installing…"
+                     FontSize="13"
+                     Foreground="{DynamicResource Ink}"
+                     TextWrapping="Wrap" />
+          <ProgressBar x:Name="InstallProgressBar"
+                       Minimum="0"
+                       Maximum="100"
+                       Value="25"
+                       IsIndeterminate="True" />
+          <CheckBox x:Name="LaunchAfterInstallCheckBox"
+                    IsChecked="True"
+                    IsVisible="False"
+                    Content="Launch Kittex"
+                    AutomationProperties.Name="Launch Kittex after setup" />
+          <SelectableTextBlock x:Name="InstallErrorText"
+                               IsVisible="False"
+                               FontSize="12"
+                               Foreground="{DynamicResource StatusDangerInk}"
+                               TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Uninstall View -->
+      <StackPanel x:Name="UninstallPanel" Spacing="12" VerticalAlignment="Center" IsVisible="False">
+        <CheckBox x:Name="DeleteUserDataCheckBox"
+                  IsChecked="False"
+                  Content="Also delete local conversations and settings"
+                  AutomationProperties.Name="Delete user profile data" />
+        <StackPanel x:Name="UninstallProgressPanel" Spacing="8" IsVisible="False">
+          <ProgressBar x:Name="UninstallProgressBar"
+                       Minimum="0"
+                       Maximum="100"
+                       IsIndeterminate="True" />
+          <SelectableTextBlock x:Name="UninstallStatusText"
+                               FontSize="12.5"
+                               Foreground="{DynamicResource SecondaryInk}"
+                               TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </Panel>
+
+    <!-- Footer -->
+    <Border Grid.Row="2"
+            Background="{DynamicResource Sidebar}"
+            BorderBrush="{DynamicResource Rule}"
+            BorderThickness="0,1,0,0"
+            Padding="24,12">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Button x:Name="CancelButton"
+                Grid.Column="0"
+                Content="Cancel"
+                Click="OnCancelClicked"
+                AutomationProperties.Name="Cancel setup" />
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="InstallNowButton"
+                  Classes="primary"
+                  Content="Install"
+                  Click="OnInstallNowClicked"
+                  AutomationProperties.Name="Install Kittex" />
+          <Button x:Name="UninstallButton"
+                  Classes="danger"
+                  Content="Uninstall"
+                  IsVisible="False"
+                  Click="OnUninstallClicked"
+                  AutomationProperties.Name="Uninstall Kittex" />
+          <Button x:Name="FinishButton"
+                  Classes="primary"
+                  Content="Finish"
+                  IsVisible="False"
+                  Click="OnFinishClicked"
+                  AutomationProperties.Name="Finish setup" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

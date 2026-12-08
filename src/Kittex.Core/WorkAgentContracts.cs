@@ -316,7 +316,8 @@ public sealed record WorkPromptRequest(
     string? TargetArtifactId = null,
     string? SelectionAnchor = null,
     string? SelectedText = null,
-    bool WaitForLiveApproval = false);
+    bool WaitForLiveApproval = false,
+    Func<string, bool>? ToolFilter = null);
 
 public sealed record WorkAgentCheckpointRecord(
     string TaskId,

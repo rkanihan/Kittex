@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>KittexSetup</AssemblyName>
+    <RootNamespace>Kittex.Installer</RootNamespace>
+    <Version>0.1.0-dev</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../Kittex.Desktop/Assets/Kittex.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Kittex.Core/Kittex.Core.csproj" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.0" />
+    <AvaloniaResource Include="../Kittex.Desktop/Assets/Lora-Regular.ttf;../Kittex.Desktop/Assets/Lora-Medium.ttf;../Kittex.Desktop/Assets/Lora-SemiBold.ttf;../Kittex.Desktop/Assets/Kittex.ico"
+                      Link="Assets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(EmbeddedPayloadZipPath)"
+                      LogicalName="Kittex.Installer.Payload.zip"
+                      Condition="'$(EmbeddedPayloadZipPath)' != '' and Exists('$(EmbeddedPayloadZipPath)')" />
+  </ItemGroup>
+</Project>

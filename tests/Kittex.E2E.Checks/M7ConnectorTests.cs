@@ -1556,7 +1556,7 @@ public static class M7ConnectorTests
             "T4-F22-M7-02",
             4,
             ["F22"],
-            "M7 documentation & checklist parity gate: 149 of 166 tasks complete, 7 of 10 milestones complete, M7 at 10 of 10 (with M1 at 14/15 and M3 at 5/12 untouched) across checklist, plan, README, and bundled docs",
+            "M7 documentation & checklist parity gate: 157 of 174 tasks complete, 8 of 11 milestones complete, M7 at 10 of 10 (with M1 at 14/15 and M3 at 5/12 untouched) across checklist, plan, README, and bundled docs",
             async ctx =>
             {
                 var checklistPath = Path.Combine(ctx.RepoRoot, "docs", "development-checklist.html");
@@ -1568,10 +1568,10 @@ public static class M7ConnectorTests
                 ctx.Require(File.Exists(readmePath), "README.md exists");
 
                 var parsedChecklist = ChecklistAuditor.ParseChecklistFile(checklistPath);
-                ctx.Equal(parsedChecklist.TaskCountText, "149 of 166 tasks complete", "#task-count == 149 of 166 tasks complete");
-                ctx.Equal(parsedChecklist.MilestoneCountText, "7 of 10 milestones complete", "#milestone-count == 7 of 10 milestones complete");
-                ctx.Equal(parsedChecklist.ProgressValue, 149, "<progress value='149'>");
-                ctx.Equal(parsedChecklist.ProgressMax, 166, "<progress max='166'>");
+                ctx.Equal(parsedChecklist.TaskCountText, "157 of 174 tasks complete", "#task-count == 157 of 174 tasks complete");
+                ctx.Equal(parsedChecklist.MilestoneCountText, "8 of 11 milestones complete", "#milestone-count == 8 of 11 milestones complete");
+                ctx.Equal(parsedChecklist.ProgressValue, 157, "<progress value='157'>");
+                ctx.Equal(parsedChecklist.ProgressMax, 174, "<progress max='174'>");
                 ctx.Equal(parsedChecklist.MilestoneSummaryCounts["m7"], "10 of 10 complete", "#m7 == 10 of 10 complete");
                 ctx.Equal(parsedChecklist.MilestoneSummaryCounts["m1"], "14 of 15 complete", "#m1 untouched at 14 of 15 complete");
                 ctx.Equal(parsedChecklist.MilestoneSummaryCounts["m3"], "5 of 12 complete", "#m3 untouched at 5 of 12 complete");
@@ -1587,8 +1587,8 @@ public static class M7ConnectorTests
                 }
 
                 var planHtml = await File.ReadAllTextAsync(planPath, Encoding.UTF8);
-                ctx.Contains(planHtml, "149 of 166", "development-plan.html #foundation reflects 149 of 166");
-                ctx.Contains(planHtml, "7 of 10 milestones complete", "development-plan.html #foundation reflects 7 of 10 milestones complete");
+                ctx.Contains(planHtml, "157 of 174", "development-plan.html #foundation reflects 157 of 174");
+                ctx.Contains(planHtml, "8 of 11 milestones complete", "development-plan.html #foundation reflects 8 of 11 milestones complete");
                 ctx.Contains(planHtml, "10 of 10", "development-plan.html records 10 of 10 for M7");
                 ctx.Contains(planHtml, "id=\"m7\"", "development-plan.html defines #m7");
 
@@ -1600,8 +1600,8 @@ public static class M7ConnectorTests
                 ctx.Contains(releaseSection, "Revisit trigger", "#release includes Revisit trigger");
 
                 var readmeText = await File.ReadAllTextAsync(readmePath, Encoding.UTF8);
-                ctx.Contains(readmeText, "149 of 166", "README.md reflects 149 of 166 tasks complete");
-                ctx.Contains(readmeText, "7 of 10 milestones complete", "README.md reflects 7 of 10 milestones complete");
+                ctx.Contains(readmeText, "157 of 174", "README.md reflects 157 of 174 tasks complete");
+                ctx.Contains(readmeText, "8 of 11 milestones complete", "README.md reflects 8 of 11 milestones complete");
                 ctx.Contains(readmeText, "Kittex.PluginHost", "README.md documents src/Kittex.PluginHost");
 
                 // Verify SHA-256 parity with bundled docs alongside TargetExe

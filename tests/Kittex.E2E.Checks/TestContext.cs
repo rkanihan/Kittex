@@ -397,7 +397,10 @@ public static partial class ChecklistAuditor
         "m9-visual-composer", "m9-visual-details", "m9-visual-accents", "m9-visual-review",
         "m9-visual-concentric-pills", "m9-visual-botanical-variety", "m9-visual-vines-petals-cats",
         "m9-visual-diagnostics-icons", "m9-visual-serif-typography", "m9-visual-markdown-selection",
-        "m9-launch", "m9-idle", "m9-latency", "m9-files", "m9-soak", "m9-a11y"
+        "m9-launch", "m9-idle", "m9-latency", "m9-files", "m9-soak", "m9-a11y",
+        // M10 installer, encrypted remote control & Ubuntu companion verified (8/8)
+        "m10-tls-transport", "m10-isolated-store", "m10-remote-api-sse", "m10-windows-installer",
+        "m10-remote-viewer-ui", "m10-web-console", "m10-ubuntu-client", "m10-verification"
     ];
 
     public static readonly IReadOnlyList<string> ExpectedUncheckedTaskIds =
@@ -424,7 +427,8 @@ public static partial class ChecklistAuditor
             ["m6"] = (22, 22),
             ["m7"] = (10, 10),
             ["m8"] = (15, 15),
-            ["m9"] = (20, 29)
+            ["m9"] = (20, 29),
+            ["m10"] = (8, 8)
         };
 
     [GeneratedRegex(@"<strong[^>]*\bid=""task-count""[^>]*>(?<text>[^<]+)</strong>", RegexOptions.IgnoreCase)]

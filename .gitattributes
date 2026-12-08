@@ -3,5 +3,8 @@
 *.cs text eol=lf
 *.html text eol=lf
 *.md text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+tools/kittex-remote/*.py text eol=lf
 *.ttf binary
 *.ico binary

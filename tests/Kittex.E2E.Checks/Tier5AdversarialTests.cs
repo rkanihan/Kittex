@@ -1412,8 +1412,8 @@ public static class Tier5AdversarialTests
                 }
 
                 var parsedChecklist = ChecklistAuditor.ParseChecklistFile(Path.Combine(ctx.RepoRoot, "docs", "development-checklist.html"));
-                ctx.Equal(parsedChecklist.Checkboxes.Count, 166, "Checklist total == 166");
-                ctx.Equal(parsedChecklist.Checkboxes.Values.Count(static v => v), 149, "Checklist checked == 149");
+                ctx.Equal(parsedChecklist.Checkboxes.Count, 174, "Checklist total == 174");
+                ctx.Equal(parsedChecklist.Checkboxes.Values.Count(static v => v), 157, "Checklist checked == 157");
                 ctx.Equal(parsedChecklist.Checkboxes.Values.Count(static v => !v), 17, "Checklist unchecked == 17");
             }),
 

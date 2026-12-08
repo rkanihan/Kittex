@@ -2287,11 +2287,11 @@ public static class M6ArtifactTests
                     ctx.Contains(rawEval, token, $"Corpus report records engine/license token '{token}'", StringComparison.OrdinalIgnoreCase);
                 }
 
-                // Audit docs/development-plan.html for #foundation 149/166 + 7/10 + 22/22, #m6-engines matrix, and #release closed M6 decision
+                // Audit docs/development-plan.html for #foundation 157/174 + 8/11 + 22/22, #m6-engines matrix, and #release closed M6 decision
                 var planPath = Path.Combine(ctx.RepoRoot, "docs", "development-plan.html");
                 var planHtml = await File.ReadAllTextAsync(planPath, Encoding.UTF8);
-                ctx.Contains(planHtml, "149 of 166", "development-plan.html #foundation reflects 149 of 166 tasks");
-                ctx.Contains(planHtml, "7 of 10 milestones complete", "development-plan.html #foundation reflects 7 of 10 milestones complete");
+                ctx.Contains(planHtml, "157 of 174", "development-plan.html #foundation reflects 157 of 174 tasks");
+                ctx.Contains(planHtml, "8 of 11 milestones complete", "development-plan.html #foundation reflects 8 of 11 milestones complete");
                 ctx.Contains(planHtml, "22 of 22", "development-plan.html #foundation records 22 of 22 for M6");
                 ctx.Contains(planHtml, "id=\"m6-engines\"", "development-plan.html defines #m6-engines evaluation anchor");
                 ctx.Contains(planHtml, "DocumentFormat.OpenXml", "development-plan.html documents selected OpenXml engine");

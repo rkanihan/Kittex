@@ -501,7 +501,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             ProjectId = project.Id,
             TaskId = task.Id,
             ParentAgentRunId = null,
-            Cts = rootCts
+            Cts = rootCts,
+            ToolFilter = request.ToolFilter
         };
         _activeRuns[rootRun.Id] = rootHandle;
 
@@ -544,6 +545,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                 bool scriptedResume = isResume;
                 var currentRun = rootRun;
                 var currentTask = task;
+                HashSet<string>? preResolvedSeenIds = null;
                 while (true)
                 {
                     var res = await scripted.ExecuteAsync(
@@ -580,24 +582,40 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                     if (!request.WaitForLiveApproval)
                         break;
 
-                    var pendingApp = Store.ListWorkApprovals(task.Id)
+                    var allTaskApprovals = Store.ListWorkApprovals(task.Id);
+                    var pendingApp = allTaskApprovals
                         .FirstOrDefault(static a => a.Status == WorkApprovalStatus.Pending);
-                    if (pendingApp is null)
-                        break;
 
-                    var (resolvedApp, _, _) = await AwaitLiveApprovalDecisionAsync(
-                        project.Id,
-                        task.Id,
-                        threadId,
-                        rootRun.Id,
-                        pendingApp,
-                        onProgress,
-                        rootCts.Token).ConfigureAwait(false);
+                    WorkApprovalRecord? effectiveResolvedApp;
+                    if (pendingApp is not null)
+                    {
+                        var (resolvedApp, _, _) = await AwaitLiveApprovalDecisionAsync(
+                            project.Id,
+                            task.Id,
+                            threadId,
+                            rootRun.Id,
+                            pendingApp,
+                            onProgress,
+                            rootCts.Token).ConfigureAwait(false);
+                        effectiveResolvedApp = resolvedApp;
+                    }
+                    else
+                    {
+                        var preResolved = allTaskApprovals
+                            .LastOrDefault(a =>
+                                a.Status == WorkApprovalStatus.Resolved &&
+                                (preResolvedSeenIds is null || !preResolvedSeenIds.Contains(a.Id)));
+                        if (preResolved is null)
+                            break;
+
+                        (preResolvedSeenIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(preResolved.Id);
+                        effectiveResolvedApp = preResolved;
+                    }
 
                     currentTask = Store.RequireWorkTask(task.Id);
                     currentRun = Store.GetWorkAgentRun(rootRun.Id) ?? currentRun;
-                    if (resolvedApp.Decision == CodexApprovalDecision.Decline &&
-                        pendingApp.RequestIdKey.StartsWith("plan:", StringComparison.OrdinalIgnoreCase))
+                    if (effectiveResolvedApp.Decision == CodexApprovalDecision.Decline &&
+                        effectiveResolvedApp.RequestIdKey.StartsWith("plan:", StringComparison.OrdinalIgnoreCase))
                     {
                         assistantText = $"Plan for '{currentTask.Title}' was denied before applying file edits or running commands.";
                         streamedAssistantText = assistantText;
@@ -673,7 +691,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                     turnId: turnId,
                     onProgress: onProgress,
                     turnAttachments: effectiveAttachments,
-                    cancellationToken: rootCts.Token).ConfigureAwait(false);
+                    cancellationToken: rootCts.Token,
+                    toolFilter: request.ToolFilter).ConfigureAwait(false);
                 assistantText = res.AssistantText;
                 streamedAssistantText = res.StreamedAssistantText;
                 usage = res.Usage;
@@ -2346,7 +2365,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         string? turnId,
         Action<WorkLiveStreamUpdate>? onProgress,
         IReadOnlyList<ChatAttachment>? turnAttachments,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, bool>? toolFilter = null)
     {
         var provider = ResolveModelProvider(connection);
         var baseTools = BuildWorkToolDefinitions();
@@ -2371,6 +2391,11 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             combined.AddRange(m8Defs);
             combined.AddRange(dynDefs);
             tools = combined;
+        }
+
+        if (toolFilter is not null)
+        {
+            tools = tools.Where(t => toolFilter(t.Name)).ToList();
         }
 
         var reasoningSb = new StringBuilder(rootAgentRun.ReasoningTrace);
@@ -2426,7 +2451,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                         connectorToolBindings: connectorToolBindings,
                         toolSummarySb: toolSummarySb,
                         onProgress: onProgress,
-                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                        cancellationToken: cancellationToken,
+                        toolFilter: toolFilter).ConfigureAwait(false);
 
                     if (stillPaused)
                     {
@@ -2639,7 +2665,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                     connectorToolBindings: connectorToolBindings,
                     toolSummarySb: toolSummarySb,
                     onProgress: onProgress,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    cancellationToken: cancellationToken,
+                    toolFilter: toolFilter).ConfigureAwait(false);
 
                 if (execOutcome.PausedForApproval)
                 {
@@ -2712,18 +2739,6 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         Action<WorkLiveStreamUpdate>? onProgress,
         CancellationToken cancellationToken)
     {
-        long waitTs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (Store.GetWorkAgentRun(rootAgentRunId) is { } runBeforeWait)
-        {
-            var waitingRun = Store.UpsertWorkAgentRun(runBeforeWait with
-            {
-                Status = WorkAgentRunStatus.WaitingApproval,
-                UpdatedUtc = waitTs
-            });
-            _ = Store.SetWorkTaskStatus(taskId, WorkTaskStatus.AwaitingApproval);
-            onProgress?.Invoke(new WorkLiveStreamUpdate(projectId, taskId, threadId, waitingRun.Id, "waiting_approval", AgentRun: waitingRun));
-        }
-
         var tcs = new TaskCompletionSource<(WorkApprovalRecord Approval, string NormalizedDecision, string? GrantId)>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var waiter = new LiveApprovalWaiter(pendingApproval.Id, projectId, taskId, rootAgentRunId, tcs);
@@ -2732,8 +2747,21 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         (WorkApprovalRecord Approval, string NormalizedDecision, string? GrantId) result;
         try
         {
+            long waitTs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (Store.GetWorkAgentRun(rootAgentRunId) is { } runBeforeWait)
+            {
+                var waitingRun = Store.UpsertWorkAgentRun(runBeforeWait with
+                {
+                    Status = WorkAgentRunStatus.WaitingApproval,
+                    UpdatedUtc = waitTs
+                });
+                _ = Store.SetWorkTaskStatus(taskId, WorkTaskStatus.AwaitingApproval);
+                onProgress?.Invoke(new WorkLiveStreamUpdate(projectId, taskId, threadId, waitingRun.Id, "waiting_approval", AgentRun: waitingRun));
+            }
+
             // Guard against race if approval was already resolved in SQLite right before waiter registration
-            if (Store.GetWorkApproval(pendingApproval.Id) is { Status: WorkApprovalStatus.Resolved } alreadyResolved)
+            if (!tcs.Task.IsCompleted &&
+                Store.GetWorkApproval(pendingApproval.Id) is { Status: WorkApprovalStatus.Resolved } alreadyResolved)
             {
                 string norm = alreadyResolved.Decision == CodexApprovalDecision.Decline ? "deny" : "allow_once";
                 result = (alreadyResolved, norm, null);
@@ -2787,9 +2815,44 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         IReadOnlyDictionary<string, ConnectorDynamicToolBinding>? connectorToolBindings,
         StringBuilder toolSummarySb,
         Action<WorkLiveStreamUpdate>? onProgress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, bool>? toolFilter = null)
     {
         var toolCall = roundToolCalls[toolIndex];
+        Func<string, bool>? effFilter = toolFilter
+            ?? (_activeRuns.TryGetValue(rootAgentRunId, out var runHandle) ? runHandle.ToolFilter : null);
+        if (effFilter is not null && !effFilter(toolCall.Name))
+        {
+            string blockedMessage = $"Tool '{toolCall.Name}' is disabled by the host Remote Control Capability Ceiling.";
+            if (isResumingExistingPausedStep)
+            {
+                var taskSnap = Store.RequireWorkTask(taskId);
+                var existingStep = (!string.IsNullOrWhiteSpace(checkpointPausedStepId)
+                        ? taskSnap.Steps.FirstOrDefault(s => string.Equals(s.Id, checkpointPausedStepId, StringComparison.Ordinal))
+                        : null)
+                    ?? FindPausedStepForCheckpoint(taskSnap);
+                if (existingStep is not null &&
+                    existingStep.Status is not (WorkStepStatus.Completed or WorkStepStatus.Denied or WorkStepStatus.Cancelled))
+                {
+                    _ = Store.TransitionConnectorWorkStep(
+                        stepId: existingStep.Id,
+                        status: WorkStepStatus.Denied,
+                        outcomeSummary: blockedMessage,
+                        errorCode: "capability_ceiling_exceeded",
+                        incrementExecutionCount: false,
+                        historyEventKind: "capability_ceiling_blocked");
+                }
+            }
+
+            AppendLine(toolSummarySb, $"[{toolCall.Name}:denied] {blockedMessage}");
+            return (JsonSerializer.Serialize(new
+            {
+                ok = false,
+                errorCode = "capability_ceiling_exceeded",
+                message = blockedMessage
+            }), true, false, null);
+        }
+
         (string OutputJson, bool IsError, bool PausedForApproval, string? PauseMessage) outcome;
         string? pausedStepId = null;
 
@@ -2819,7 +2882,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                     connectorToolBindings: connectorToolBindings,
                     toolSummarySb: toolSummarySb,
                     onProgress: onProgress,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    cancellationToken: cancellationToken,
+                    toolFilter: effFilter).ConfigureAwait(false);
             }
             else
             {
@@ -2869,6 +2933,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             }
         }
 
+        HashSet<string>? consumedPreResolvedIds = null;
         while (outcome.PausedForApproval)
         {
             if (string.IsNullOrWhiteSpace(pausedStepId))
@@ -2894,17 +2959,30 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                 return outcome;
 
             var pendingApp = FindPendingApprovalForStepOrTask(taskId, pausedStepId);
-            if (pendingApp is null)
-                return outcome;
+            if (pendingApp is not null)
+            {
+                _ = await AwaitLiveApprovalDecisionAsync(
+                    projectId: project.Id,
+                    taskId: taskId,
+                    threadId: threadId,
+                    rootAgentRunId: rootAgentRunId,
+                    pendingApproval: pendingApp,
+                    onProgress: onProgress,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var preResolved = FindLatestResolvedApprovalForStepOrTask(taskId, pausedStepId, consumedPreResolvedIds);
+                if (preResolved is null)
+                    return outcome;
 
-            _ = await AwaitLiveApprovalDecisionAsync(
-                projectId: project.Id,
-                taskId: taskId,
-                threadId: threadId,
-                rootAgentRunId: rootAgentRunId,
-                pendingApproval: pendingApp,
-                onProgress: onProgress,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                (consumedPreResolvedIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(preResolved.Id);
+                if (preResolved.Decision == CodexApprovalDecision.Cancel)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return (JsonSerializer.Serialize(new { ok = false, errorCode = "cancelled", message = "Approval cancelled." }), true, false, null);
+                }
+            }
 
             var currentTask = Store.RequireWorkTask(taskId);
             var stepToResume = (!string.IsNullOrWhiteSpace(pausedStepId)
@@ -2934,7 +3012,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                 connectorToolBindings: connectorToolBindings,
                 toolSummarySb: toolSummarySb,
                 onProgress: onProgress,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken,
+                toolFilter: effFilter).ConfigureAwait(false);
         }
 
         return outcome;
@@ -2990,6 +3069,27 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         return pending[^1];
     }
 
+    private WorkApprovalRecord? FindLatestResolvedApprovalForStepOrTask(
+        string taskId,
+        string? stepId,
+        HashSet<string>? excludeIds)
+    {
+        var resolved = Store.ListWorkApprovals(taskId)
+            .Where(a => a.Status == WorkApprovalStatus.Resolved && (excludeIds is null || !excludeIds.Contains(a.Id)))
+            .ToList();
+        if (resolved.Count == 0)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(stepId))
+        {
+            var byStep = resolved.LastOrDefault(a => string.Equals(a.StepId, stepId, StringComparison.Ordinal));
+            if (byStep is not null)
+                return byStep;
+        }
+
+        return resolved[^1];
+    }
+
     private async Task<(string OutputJson, bool IsError, bool PausedForApproval, string? PauseMessage)> ResumePausedToolCallStepAsync(
         WorkspaceProject project,
         string taskId,
@@ -3006,9 +3106,35 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         IReadOnlyDictionary<string, ConnectorDynamicToolBinding>? connectorToolBindings,
         StringBuilder toolSummarySb,
         Action<WorkLiveStreamUpdate>? onProgress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, bool>? toolFilter = null)
     {
         var latestStep = Store.GetWorkStep(pausedStep.Id) ?? pausedStep;
+        Func<string, bool>? effFilter = toolFilter
+            ?? (_activeRuns.TryGetValue(rootAgentRunId, out var runHandle) ? runHandle.ToolFilter : null);
+        if (effFilter is not null && !effFilter(toolCall.Name))
+        {
+            string blockedMessage = $"Tool '{toolCall.Name}' is disabled by the host Remote Control Capability Ceiling.";
+            if (latestStep.Status is not (WorkStepStatus.Completed or WorkStepStatus.Denied or WorkStepStatus.Cancelled))
+            {
+                _ = Store.TransitionConnectorWorkStep(
+                    stepId: latestStep.Id,
+                    status: WorkStepStatus.Denied,
+                    outcomeSummary: blockedMessage,
+                    errorCode: "capability_ceiling_exceeded",
+                    incrementExecutionCount: false,
+                    historyEventKind: "capability_ceiling_blocked");
+            }
+
+            AppendLine(toolSummarySb, $"[{toolCall.Name}:denied] {blockedMessage}");
+            return (JsonSerializer.Serialize(new
+            {
+                ok = false,
+                errorCode = "capability_ceiling_exceeded",
+                message = blockedMessage
+            }), true, false, null);
+        }
+
         if (latestStep.Status == WorkStepStatus.Denied)
         {
             string denyMsg = string.IsNullOrWhiteSpace(latestStep.OutcomeSummary)
@@ -6168,8 +6294,48 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         string rootAgentRunId,
         StringBuilder toolSummarySb,
         Action<WorkLiveStreamUpdate>? onProgress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, bool>? toolFilter = null)
     {
+        Func<string, bool>? effFilter = toolFilter
+            ?? (_activeRuns.TryGetValue(rootAgentRunId, out var activeHandle) ? activeHandle.ToolFilter : null);
+        if (effFilter is not null && !effFilter(payload.ToolName))
+        {
+            string blockedMessage = $"Tool '{payload.ToolName}' is disabled by the host Remote Control Capability Ceiling.";
+            if (step.Status is not (WorkStepStatus.Completed or WorkStepStatus.Denied or WorkStepStatus.Cancelled))
+            {
+                _ = Store.TransitionConnectorWorkStep(
+                    stepId: step.Id,
+                    status: WorkStepStatus.Denied,
+                    outcomeSummary: blockedMessage,
+                    errorCode: "capability_ceiling_exceeded",
+                    incrementExecutionCount: false,
+                    historyEventKind: "m8_capability_ceiling_blocked");
+            }
+
+            EmitM8StepActivity(
+                projectId: project.Id,
+                taskId: taskId,
+                threadId: threadId,
+                turnId: turnId,
+                agentRunId: rootAgentRunId,
+                step: step,
+                toolName: payload.ToolName,
+                summary: blockedMessage,
+                bodyText: "",
+                status: "denied",
+                commandRunId: null,
+                approvalId: null,
+                onProgress: onProgress);
+            AppendLine(toolSummarySb, $"[{payload.ToolName}:denied] {blockedMessage}");
+            return (JsonSerializer.Serialize(new
+            {
+                ok = false,
+                errorCode = "capability_ceiling_exceeded",
+                message = blockedMessage
+            }), true, false, null);
+        }
+
         if (step.ExecutionCount >= 1)
         {
             _ = Store.TransitionConnectorWorkStep(
@@ -6574,6 +6740,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         public string? TaskId { get; init; }
         public string? ParentAgentRunId { get; init; }
         public required CancellationTokenSource Cts { get; init; }
+        public Func<string, bool>? ToolFilter { get; init; }
         public ConcurrentDictionary<string, byte> CommandRunIds { get; } = new(StringComparer.Ordinal);
         public volatile bool StopRequested;
     }

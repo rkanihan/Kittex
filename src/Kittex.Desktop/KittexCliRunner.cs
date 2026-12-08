@@ -138,6 +138,12 @@ internal static partial class KittexCliRunner
             return 2;
         }
 
+        if (string.IsNullOrWhiteSpace(profileDir) &&
+            string.Equals(NormalizeKey(modeOrCommand), "remote", StringComparison.Ordinal))
+        {
+            profileDir = MainWindow.ResolveDefaultProfileDirectory();
+        }
+
         if (string.IsNullOrWhiteSpace(profileDir))
         {
             await WriteEnvelopeAsync(BuildErrorJson("invalid_argument", "The --profile-dir option is required in --cli mode.")).ConfigureAwait(false);
@@ -173,6 +179,12 @@ internal static partial class KittexCliRunner
             }
 
             return 0;
+        }
+
+        if (string.Equals(NormalizeKey(modeOrCommand), "remote", StringComparison.Ordinal) &&
+            string.Equals(NormalizeKey(cliArgs.Get("action")), "servetest", StringComparison.Ordinal))
+        {
+            return await RunRemoteServeTestCliAsync(session, cliArgs, cancellationToken).ConfigureAwait(false);
         }
 
         var (ok, json) = await ExecuteCommandSafeAsync(session, modeOrCommand, cliArgs, cancellationToken).ConfigureAwait(false);
@@ -267,7 +279,8 @@ internal static partial class KittexCliRunner
             "hostfile" or
             "powershellrun" or
             "voiceinput" or
-            "automationstop";
+            "automationstop" or
+            "remote";
 
     private static string SerializeDualSuccessJson(object data)
     {
@@ -450,6 +463,7 @@ internal static partial class KittexCliRunner
             "powershellrun" => await HandlePowerShellRunAsync(session, args, cancellationToken).ConfigureAwait(false),
             "voiceinput" => await HandleVoiceInputAsync(session, args, cancellationToken).ConfigureAwait(false),
             "automationstop" => await HandleAutomationStopAsync(session, args, cancellationToken).ConfigureAwait(false),
+            "remote" => await HandleRemoteCommandAsync(session, args, cancellationToken).ConfigureAwait(false),
             _ => throw new CliCommandException("unknown_command", $"Unsupported CLI command '{command}'.")
         };
     }
@@ -2269,6 +2283,15 @@ internal static partial class KittexCliRunner
                 continue;
             }
 
+            if (string.Equals(NormalizeKey(modeOrCommand), "remote", StringComparison.Ordinal) &&
+                !bag.Has("action") &&
+                !token.StartsWith('-'))
+            {
+                bag.Set("action", token);
+                i++;
+                continue;
+            }
+
             parseError = $"Unexpected positional or malformed argument '{token}'.";
             return false;
         }
@@ -2312,7 +2335,11 @@ internal static partial class KittexCliRunner
         "submit",
         "fullpage",
         "allowprivateprovideraudio",
-        "enableautomationtools"
+        "enableautomationtools",
+        "allowloopbacktest",
+        "allowloopback",
+        "autoshareprojects",
+        "autoshare"
     };
 
     private static readonly HashSet<string> FreeTextValueKeys = new(StringComparer.Ordinal)
@@ -2398,7 +2425,9 @@ internal static partial class KittexCliRunner
         "scriptpath", "shell", "journalid", "category",
         "deviceid", "devicename", "acknowledgedisclosure", "acknowledgelocaldisclosure",
         "acknowledgeproviderdisclosure", "wavpath", "simulatetranscript", "simulatefault",
-        "silencetimeoutms", "maxrecordms", "allowprivateprovideraudio", "enableautomationtools"
+        "silencetimeoutms", "maxrecordms", "allowprivateprovideraudio", "enableautomationtools",
+        "host", "port", "allowloopbacktest", "allowloopback", "autoshareprojects", "autoshare",
+        "sharedprojectids", "sharedprojectidsjson", "capabilityceiling"
     };
 
     private static bool LooksLikeSubsequentCliFlag(string token, string currentNormalizedKey)

@@ -1,0 +1,540 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Kittex.Desktop"
+        x:Class="Kittex.Desktop.RemoteControlWindow"
+        Title="Kittex · Remote Sessions"
+        Icon="/Assets/Kittex.ico"
+        Width="1040" Height="700"
+        MinWidth="720" MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Paper}"
+        Foreground="{DynamicResource Ink}">
+  <Grid x:Name="RemoteRootGrid" RowDefinitions="Auto,Auto,*">
+    <!-- Top Window Header Bar -->
+    <Border Padding="20,12" Background="{DynamicResource Paper}"
+            BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock x:Name="RemoteWindowTitleHeading"
+                     Text="Remote Sessions"
+                     FontFamily="{DynamicResource DisplayFont}"
+                     FontSize="21"
+                     FontWeight="SemiBold"
+                     LineHeight="27"
+                     Foreground="{DynamicResource Ink}"
+                     VerticalAlignment="Center" />
+          <local:BlossomSprigAccent x:Name="RemoteHeaderSprigAccent"
+                                    Variant="InlineOrnament"
+                                    ArtVariant="StarJasmineVine"
+                                    Width="38" Height="20"
+                                    VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Segmented View Switcher (Sessions | Pairing & Access) -->
+        <Border x:Name="RemoteViewSwitcherBorder"
+                Grid.Column="1"
+                Background="{DynamicResource Blush}"
+                BorderBrush="{DynamicResource Rule}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusPill}"
+                Padding="3"
+                VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="RemoteSessionsTabButton"
+                    Classes="segmented active"
+                    Content="Sessions"
+                    FontSize="12"
+                    Padding="13,4"
+                    Click="SelectSessionsTabClicked"
+                    AutomationProperties.Name="Remote sessions view" />
+            <Button x:Name="RemotePairingTabButton"
+                    Classes="segmented"
+                    Content="Pairing &amp; Access"
+                    FontSize="12"
+                    Padding="13,4"
+                    Click="SelectPairingTabClicked"
+                    AutomationProperties.Name="Pairing and access view" />
+          </StackPanel>
+        </Border>
+
+        <!-- Read-Only Live Listener Status Badge (Always On — Zero Enable/Disable Toggle) -->
+        <Border x:Name="RemoteLiveStatusBadge"
+                Grid.Column="2"
+                Background="{DynamicResource StatusSuccessBg}"
+                BorderBrush="{DynamicResource StatusSuccessBorder}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusPill}"
+                Padding="11,5"
+                VerticalAlignment="Center"
+                AutomationProperties.LiveSetting="Polite">
+          <TextBlock x:Name="RemoteLiveStatusBadgeText"
+                     Classes="tabular"
+                     Text="Always on · TCP 47831 · Peer 44.64.0.24"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource StatusSuccessInk}"
+                     VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Non-Intrusive Feedback Banner -->
+    <Border x:Name="RemoteFeedbackBanner"
+            Grid.Row="1"
+            IsVisible="False"
+            Margin="20,10,20,0"
+            Padding="12,8"
+            Background="{DynamicResource Sidebar}"
+            BorderBrush="{DynamicResource Rule}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource RadiusSm}"
+            AutomationProperties.LiveSetting="Polite">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <SelectableTextBlock x:Name="RemoteFeedbackText"
+                             FontSize="12"
+                             Foreground="{DynamicResource Ink}"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center"
+                             AutomationProperties.LiveSetting="Polite" />
+        <Button x:Name="RemoteFeedbackDismissButton"
+                Grid.Column="1"
+                Classes="quiet"
+                Content="×"
+                FontSize="14"
+                Padding="6,1"
+                MinHeight="0"
+                VerticalAlignment="Center"
+                Click="DismissFeedbackClicked"
+                AutomationProperties.Name="Dismiss remote status notice" />
+      </Grid>
+    </Border>
+
+    <!-- Main View Container -->
+    <Panel Grid.Row="2">
+      <!-- ==================== 1. SESSIONS VIEW ==================== -->
+      <Grid x:Name="RemoteSessionsViewGrid" ColumnDefinitions="260,*">
+        <!-- Left Rail: Isolated Remote Session Threads -->
+        <Border Background="{DynamicResource Sidebar}"
+                BorderBrush="{DynamicResource Rule}"
+                BorderThickness="0,0,1,0">
+          <Grid Margin="14,14,14,12" RowDefinitions="Auto,*,Auto">
+            <Grid ColumnDefinitions="*,Auto" Margin="4,0,2,8">
+              <TextBlock Text="Peer 44.64.0.24 sessions"
+                         FontSize="11.5"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource SecondaryInk}"
+                         VerticalAlignment="Center" />
+              <Button x:Name="RefreshRemoteSessionsButton"
+                      Grid.Column="1"
+                      Classes="icon-btn"
+                      local:KittexIcons.Icon="{x:Static local:KittexIcons.Refresh}"
+                      ToolTip.Tip="Refresh isolated remote sessions"
+                      Click="RefreshRemoteSessionsClicked"
+                      AutomationProperties.Name="Refresh remote sessions" />
+            </Grid>
+
+            <Grid Grid.Row="1">
+              <ListBox x:Name="RemoteThreadsListBox"
+                       Background="Transparent"
+                       BorderThickness="0"
+                       Padding="0"
+                       SelectionChanged="RemoteThreadsSelectionChanged"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="Remote session threads" />
+
+              <Border x:Name="RemoteNoSessionsPanel"
+                      Margin="4,12,4,12"
+                      Padding="14,16"
+                      VerticalAlignment="Top"
+                      Background="{DynamicResource Card}"
+                      BorderBrush="{DynamicResource Rule}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource RadiusMd}">
+                <StackPanel Spacing="8">
+                  <local:BlossomSprigAccent Variant="EmptyState"
+                                            ArtVariant="InspectorPeekingKitten"
+                                            Width="96" Height="40"
+                                            HorizontalAlignment="Center" />
+                  <TextBlock Text="No remote sessions yet"
+                             FontFamily="{DynamicResource DisplayFont}"
+                             FontSize="15"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource Ink}"
+                             TextAlignment="Center"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="Conversations and Work tasks started from Ubuntu VM 44.64.0.24 appear here live and stay strictly isolated from your main Kittex window."
+                             FontSize="12"
+                             LineHeight="18"
+                             Foreground="{DynamicResource SecondaryInk}"
+                             TextAlignment="Center"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <StackPanel Grid.Row="2" Spacing="6" Margin="0,10,0,0">
+              <Border Height="1" Background="{DynamicResource Rule}" Margin="2,0,2,4" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <Button x:Name="ClearRemoteHistoryButton"
+                        Classes="secondary"
+                        HorizontalAlignment="Stretch"
+                        local:KittexIcons.Icon="{x:Static local:KittexIcons.Trash}"
+                        Content="Clear remote history"
+                        FontSize="12"
+                        Padding="10,5"
+                        Click="ClearRemoteHistoryClicked"
+                        AutomationProperties.Name="Clear remote history" />
+                <Button x:Name="DeleteRemoteThreadButton"
+                        Grid.Column="1"
+                        Classes="danger"
+                        Content="Delete"
+                        FontSize="12"
+                        Padding="10,5"
+                        Click="DeleteRemoteThreadClicked"
+                        AutomationProperties.Name="Delete remote session" />
+              </Grid>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Right Main Pane: Live Transcript, Host Override Controls & Pending Approvals -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
+          <!-- Selected Thread Action Bar -->
+          <Border Padding="20,10"
+                  Background="{DynamicResource Paper}"
+                  BorderBrush="{DynamicResource Rule}"
+                  BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock x:Name="RemoteSelectedThreadHeading"
+                           Text="Isolated Remote Session Viewer"
+                           FontFamily="{DynamicResource DisplayFont}"
+                           FontSize="18"
+                           FontWeight="Medium"
+                           LineHeight="24"
+                           Foreground="{DynamicResource Ink}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="RemoteSelectedThreadSubheading"
+                           Classes="tabular"
+                           Text="Authorized peer 44.64.0.24 · Read-only live transcript with host safety overrides"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource SecondaryInk}"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button x:Name="ExportRemoteArtifactButton"
+                        Classes="secondary"
+                        local:KittexIcons.Icon="{x:Static local:KittexIcons.File}"
+                        Content="Export artifact…"
+                        FontSize="12"
+                        Padding="11,5"
+                        IsEnabled="False"
+                        Click="ExportRemoteArtifactClicked"
+                        AutomationProperties.Name="Export remote artifact" />
+                <Button x:Name="StopRemoteRunButton"
+                        Classes="danger"
+                        local:KittexIcons.Icon="{x:Static local:KittexIcons.StopSquare}"
+                        Content="Stop remote run"
+                        FontSize="12"
+                        Padding="11,5"
+                        IsEnabled="False"
+                        Click="StopRemoteRunClicked"
+                        AutomationProperties.Name="Stop remote run" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Host Pending Approval Override Banner -->
+          <Border x:Name="RemotePendingApprovalBanner"
+                  Grid.Row="1"
+                  IsVisible="False"
+                  Margin="24,12,24,0"
+                  MaxWidth="760"
+                  HorizontalAlignment="Stretch"
+                  Padding="14,11"
+                  Background="{DynamicResource Blush}"
+                  BorderBrush="{DynamicResource AccentRose}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusMd}"
+                  AutomationProperties.Name="Pending remote approval request"
+                  AutomationProperties.LiveSetting="Assertive">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="RemotePendingApprovalTitleText"
+                           Text="Approval requested by remote session (44.64.0.24)"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentRose}"
+                           VerticalAlignment="Center" />
+                <Border Classes="badge" VerticalAlignment="Center">
+                  <TextBlock x:Name="RemotePendingApprovalPolicyHintText"
+                             Text="Host override"
+                             FontSize="11"
+                             Foreground="{DynamicResource SecondaryInk}" />
+                </Border>
+              </Grid>
+
+              <SelectableTextBlock x:Name="RemotePendingApprovalDetailsText"
+                                   FontFamily="{DynamicResource MonoFont}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource Ink}"
+                                   TextWrapping="Wrap" />
+
+              <WrapPanel Orientation="Horizontal">
+                <Button x:Name="HostApproveOnceButton"
+                        Classes="primary"
+                        Content="Allow once"
+                        FontSize="12"
+                        MinHeight="28"
+                        Padding="12,4"
+                        Margin="0,0,6,0"
+                        Click="HostApproveOnceClicked"
+                        AutomationProperties.Name="Allow once" />
+                <Button x:Name="HostApproveTaskButton"
+                        Classes="secondary"
+                        Content="Allow for task"
+                        FontSize="12"
+                        MinHeight="28"
+                        Padding="12,4"
+                        Margin="0,0,6,0"
+                        Click="HostApproveTaskClicked"
+                        AutomationProperties.Name="Allow for task" />
+                <Button x:Name="HostDenyApprovalButton"
+                        Classes="quiet"
+                        Content="Deny"
+                        FontSize="12"
+                        MinHeight="28"
+                        Padding="12,4"
+                        Click="HostDenyApprovalClicked"
+                        AutomationProperties.Name="Deny" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Live Read-Only Transcript & Work Activity Stream -->
+          <ScrollViewer x:Name="RemoteTranscriptScrollViewer"
+                        Grid.Row="2"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled"
+                        AutomationProperties.Name="Remote session transcript">
+            <StackPanel x:Name="RemoteTranscriptItemsPanel"
+                        MaxWidth="760"
+                        HorizontalAlignment="Stretch"
+                        Margin="24,18,24,24"
+                        Spacing="12" />
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+
+      <!-- ==================== 2. PAIRING & ACCESS VIEW ==================== -->
+      <ScrollViewer x:Name="RemotePairingViewScrollViewer"
+                    IsVisible="False"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled"
+                    AutomationProperties.Name="Pairing and access settings">
+        <StackPanel MaxWidth="780" HorizontalAlignment="Stretch" Margin="28,20,28,28" Spacing="16">
+
+          <!-- Read-Only Listener & Exclusive Peer Card (No Toggle, No Editable IP List) -->
+          <Border Classes="surface-card" Padding="18,16">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Encrypted TLS 1.3 Listener &amp; Exclusive Peer"
+                             FontFamily="{DynamicResource DisplayFont}"
+                             FontSize="17"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource Ink}" />
+                  <TextBlock Text="Always on while Kittex runs in standard user mode (asInvoker). Pre-TLS TCP socket filtering accepts connections exclusively from Ubuntu VM 44.64.0.24."
+                             FontSize="12.5"
+                             LineHeight="19"
+                             Foreground="{DynamicResource SecondaryInk}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+                <local:BlossomSprigAccent Variant="Corner"
+                                          ArtVariant="TwinSakuraBuds"
+                                          Width="56" Height="28" />
+              </Grid>
+
+              <Border Background="{DynamicResource Sidebar}"
+                      BorderBrush="{DynamicResource Rule}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource RadiusSm}"
+                      Padding="12,10">
+                <StackPanel Spacing="8">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Listener &amp; peer status"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource SecondaryInk}" />
+                    <SelectableTextBlock x:Name="RemoteEndpointStatusText"
+                                         Classes="tabular"
+                                         Text="Listening on TCP 47831 · TLS 1.3 · Authorized peer: 44.64.0.24"
+                                         FontSize="13"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource Ink}"
+                                         TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <Border Height="1" Background="{DynamicResource Rule}" />
+
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Pinned ECDSA P-256 certificate SHA-256 fingerprint"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource SecondaryInk}" />
+                    <SelectableTextBlock x:Name="RemoteCertFingerprintText"
+                                         FontFamily="{DynamicResource MonoFont}"
+                                         FontSize="12"
+                                         Foreground="{DynamicResource Ink}"
+                                         TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <Border Height="1" Background="{DynamicResource Rule}" />
+
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Active 256-bit bearer token"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource SecondaryInk}" />
+                    <SelectableTextBlock x:Name="RemoteTokenHintText"
+                                         FontFamily="{DynamicResource MonoFont}"
+                                         FontSize="12"
+                                         Foreground="{DynamicResource Ink}"
+                                         TextWrapping="Wrap" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <WrapPanel Orientation="Horizontal">
+                <Button x:Name="CopyUbuntuPairCommandButton"
+                        Classes="primary"
+                        local:KittexIcons.Icon="{x:Static local:KittexIcons.Copy}"
+                        Content="Copy Ubuntu pairing command"
+                        Margin="0,0,8,6"
+                        Click="CopyUbuntuPairCommandClicked"
+                        AutomationProperties.Name="Copy Ubuntu pairing command" />
+                <Button x:Name="RotateRemoteTokenButton"
+                        Classes="secondary"
+                        local:KittexIcons.Icon="{x:Static local:KittexIcons.Key}"
+                        Content="Rotate token"
+                        Margin="0,0,8,6"
+                        Click="RotateRemoteTokenClicked"
+                        AutomationProperties.Name="Rotate remote bearer token" />
+                <Button x:Name="RotateRemoteCertButton"
+                        Classes="secondary"
+                        local:KittexIcons.Icon="{x:Static local:KittexIcons.Refresh}"
+                        Content="Rotate certificate"
+                        Margin="0,0,0,6"
+                        Click="RotateRemoteCertClicked"
+                        AutomationProperties.Name="Rotate remote TLS certificate" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Capability Ceiling, Approval Policy & Shared Projects Card -->
+          <Border Classes="surface-card" Padding="18,16">
+            <StackPanel Spacing="14">
+              <StackPanel Spacing="3">
+                <TextBlock Text="Capability Ceiling, Approvals &amp; Shared Projects"
+                           FontFamily="{DynamicResource DisplayFont}"
+                           FontSize="17"
+                           FontWeight="Medium"
+                           Foreground="{DynamicResource Ink}" />
+                <TextBlock Text="Bound what tools and host workspaces Ubuntu VM 44.64.0.24 can invoke. Protected credentials and Kittex profile stores remain unconditionally guarded."
+                           FontSize="12.5"
+                           LineHeight="19"
+                           Foreground="{DynamicResource SecondaryInk}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="Capability ceiling"
+                             FontSize="12"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource Ink}" />
+                  <ComboBox x:Name="RemoteCapabilityCeilingPicker"
+                            HorizontalAlignment="Stretch"
+                            SelectionChanged="RemoteCapabilityCeilingChanged"
+                            AutomationProperties.Name="Remote capability ceiling" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Spacing="5">
+                  <TextBlock Text="Approval policy"
+                             FontSize="12"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource Ink}" />
+                  <ComboBox x:Name="RemoteApprovalPolicyPicker"
+                            HorizontalAlignment="Stretch"
+                            SelectionChanged="RemoteApprovalPolicyChanged"
+                            AutomationProperties.Name="Remote approval policy" />
+                </StackPanel>
+              </Grid>
+
+              <Border Height="1" Background="{DynamicResource Rule}" />
+
+              <StackPanel Spacing="8">
+                <CheckBox x:Name="RemoteAutoShareProjectsCheckBox"
+                          Content="Automatically share host projects with 44.64.0.24"
+                          Click="RemoteAutoShareProjectsClicked"
+                          AutomationProperties.Name="Automatically share host projects with 44.64.0.24" />
+                <Border Background="{DynamicResource Sidebar}"
+                        BorderBrush="{DynamicResource Rule}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource RadiusSm}"
+                        Padding="12,9">
+                  <StackPanel x:Name="RemoteSharedProjectsPanel"
+                              Spacing="6"
+                              AutomationProperties.Name="Shared workspace projects" />
+                </Border>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Security Audit Log Card -->
+          <Border Classes="surface-card" Padding="18,16">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Security Audit Log"
+                             FontFamily="{DynamicResource DisplayFont}"
+                             FontSize="17"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource Ink}" />
+                  <TextBlock Text="Recent TLS listener, pre-TLS IP rejection, token rotation, policy, and remote execution events."
+                             FontSize="12"
+                             Foreground="{DynamicResource SecondaryInk}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+                <Button x:Name="RefreshRemoteAuditLogButton"
+                        Grid.Column="1"
+                        Classes="quiet"
+                        local:KittexIcons.Icon="{x:Static local:KittexIcons.Refresh}"
+                        Content="Refresh"
+                        FontSize="12"
+                        VerticalAlignment="Center"
+                        Click="RefreshRemoteAuditLogClicked"
+                        AutomationProperties.Name="Refresh remote security audit log" />
+              </Grid>
+
+              <Border Background="{DynamicResource Sidebar}"
+                      BorderBrush="{DynamicResource Rule}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource RadiusSm}"
+                      Padding="10,8"
+                      MaxHeight="240">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel x:Name="RemoteAuditLogList"
+                              Spacing="6"
+                              AutomationProperties.Name="Remote security audit events" />
+                </ScrollViewer>
+              </Border>
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Panel>
+  </Grid>
+</Window>
