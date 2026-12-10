@@ -7553,11 +7553,6 @@ internal static class UiSelfCheckRunner
         while (!win.WaitForStreamForSelfCheckAsync().IsCompleted)
         {
             Dispatcher.UIThread.RunJobs();
-            if (win.WorkStreamItemsPanel.Bounds.Width > 0 && win.WorkStreamItemsPanel.Bounds.Height > 0)
-            {
-                win.WorkStreamItemsPanel.Measure(win.WorkStreamItemsPanel.Bounds.Size);
-                win.WorkStreamItemsPanel.Arrange(new Rect(win.WorkStreamItemsPanel.Bounds.Size));
-            }
 
             if (!didWork10kMidScroll)
             {
