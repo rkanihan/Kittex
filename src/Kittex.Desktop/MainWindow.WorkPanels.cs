@@ -490,8 +490,14 @@ public partial class MainWindow
             : GetEffectiveInspectorDockWidth();
         if (!double.IsFinite(rawWidth) || rawWidth <= 0.0)
             rawWidth = DefaultInspectorDockWidth;
-        double clamped = Math.Clamp(rawWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
-        _inspectorDockWidth = clamped;
+        bool preserveAcrossNarrowStartupLayout =
+            _preserveRestoredInspectorWidthAcrossStartupLayout &&
+            ResolveEffectiveLayoutWidth() is > 0.0 and < 960.0;
+        double clamped = preserveAcrossNarrowStartupLayout
+            ? rawWidth
+            : Math.Clamp(rawWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+        if (!preserveAcrossNarrowStartupLayout)
+            _inspectorDockWidth = clamped;
 
         string activeTab = GetActiveInspectorTabTag();
         bool isOpen = WorkspaceInspectorPane.IsVisible;
