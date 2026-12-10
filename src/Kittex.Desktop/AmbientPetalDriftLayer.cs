@@ -15,7 +15,7 @@ namespace Kittex.Desktop;
 public sealed class AmbientPetalDriftLayer : Control
 {
     public const int DefaultPetalCount = 20;
-    private const int FrameIntervalMs = 36; // ~28 fps at Background priority (< 0.25% machine CPU)
+    private const int FrameIntervalMs = 50; // ~20 fps at Background priority to keep idle UI CPU below guardrails
     private const double SpawnMarginTop = 18.0;
     private const double DespawnMarginBottom = 22.0;
     private const double EdgeFadePixels = 26.0;

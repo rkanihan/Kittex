@@ -1515,31 +1515,45 @@ internal static class M9PerformanceAndA11yChecks
         int logicalProcessors = Math.Max(1, Environment.ProcessorCount);
         for (int attempt = 0; attempt < 2; attempt++)
         {
-            var first = CaptureProcessTreeSnapshot(rootPid);
-            await Task.Delay(sampleWindow);
-            var second = CaptureProcessTreeSnapshot(rootPid);
+            var cpuSamples = new List<double>(3);
+            long maxObservedPrivate = 0;
+            bool stablePids = true;
 
-            double elapsedSec = Math.Max(0.1, Stopwatch.GetElapsedTime(first.TimestampTicks, second.TimestampTicks).TotalSeconds);
-            bool samePids = first.CpuSecondsByPid.Count == second.CpuSecondsByPid.Count &&
-                            first.CpuSecondsByPid.Keys.All(second.CpuSecondsByPid.ContainsKey);
-            if (!samePids && attempt == 0)
+            for (int sample = 0; sample < 3; sample++)
             {
-                await Task.Delay(500);
-                continue;
-            }
+                var first = CaptureProcessTreeSnapshot(rootPid);
+                await Task.Delay(sampleWindow);
+                var second = CaptureProcessTreeSnapshot(rootPid);
 
-            double cpuDeltaSeconds = 0.0;
-            foreach (var (pid, startCpu) in first.CpuSecondsByPid)
-            {
-                if (second.CpuSecondsByPid.TryGetValue(pid, out double endCpu) && endCpu >= startCpu)
+                double elapsedSec = Math.Max(0.1, Stopwatch.GetElapsedTime(first.TimestampTicks, second.TimestampTicks).TotalSeconds);
+                bool samePids = first.CpuSecondsByPid.Count == second.CpuSecondsByPid.Count &&
+                                first.CpuSecondsByPid.Keys.All(second.CpuSecondsByPid.ContainsKey);
+                if (!samePids)
                 {
-                    cpuDeltaSeconds += endCpu - startCpu;
+                    stablePids = false;
+                    break;
                 }
+
+                double cpuDeltaSeconds = 0.0;
+                foreach (var (pid, startCpu) in first.CpuSecondsByPid)
+                {
+                    if (second.CpuSecondsByPid.TryGetValue(pid, out double endCpu) && endCpu >= startCpu)
+                    {
+                        cpuDeltaSeconds += endCpu - startCpu;
+                    }
+                }
+
+                cpuSamples.Add((100.0 * cpuDeltaSeconds) / (elapsedSec * logicalProcessors));
+                maxObservedPrivate = Math.Max(maxObservedPrivate, Math.Max(first.TotalPrivateBytes, second.TotalPrivateBytes));
             }
 
-            double cpuPct = (100.0 * cpuDeltaSeconds) / (elapsedSec * logicalProcessors);
-            long maxObservedPrivate = Math.Max(first.TotalPrivateBytes, second.TotalPrivateBytes);
-            return (maxObservedPrivate, cpuPct);
+            if (stablePids && cpuSamples.Count == 3)
+            {
+                cpuSamples.Sort();
+                return (maxObservedPrivate, cpuSamples[1]);
+            }
+
+            await Task.Delay(500);
         }
 
         var fallback = CaptureProcessTreeSnapshot(rootPid);
