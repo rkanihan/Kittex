@@ -7448,11 +7448,6 @@ internal static class UiSelfCheckRunner
         while (!win.WaitForStreamForSelfCheckAsync().IsCompleted)
         {
             Dispatcher.UIThread.RunJobs();
-            if (win.MessageCards.Bounds.Width > 0 && win.MessageCards.Bounds.Height > 0)
-            {
-                win.MessageCards.Measure(win.MessageCards.Bounds.Size);
-                win.MessageCards.Arrange(new Rect(win.MessageCards.Bounds.Size));
-            }
 
             if (!didChat10kMidScroll)
             {
