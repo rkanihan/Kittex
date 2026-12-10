@@ -436,13 +436,22 @@ public partial class MainWindow
             return null;
 
         _hasExplicitInspectorWidth = true;
-        _preserveRestoredInspectorWidthAcrossStartupLayout = false;
-        _restoredInspectorDockWidth = null;
         double maxAllowed = ComputeMaxInspectorDockWidth();
-        double clamped = Math.Clamp(
-            double.IsFinite(requestedWidth) ? requestedWidth : DefaultInspectorDockWidth,
-            MinInspectorDockWidth,
-            maxAllowed);
+        double requested = double.IsFinite(requestedWidth) ? requestedWidth : DefaultInspectorDockWidth;
+        double layoutWidth = ResolveEffectiveLayoutWidth();
+        double clamped;
+        if (layoutWidth > 0.0 && layoutWidth < 960.0)
+        {
+            clamped = Math.Max(MinInspectorDockWidth, requested);
+            _preserveRestoredInspectorWidthAcrossStartupLayout = true;
+            _restoredInspectorDockWidth = clamped;
+        }
+        else
+        {
+            clamped = Math.Clamp(requested, MinInspectorDockWidth, maxAllowed);
+            _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+            _restoredInspectorDockWidth = null;
+        }
 
         bool wasOpen = WorkspaceInspectorPane.IsVisible;
         string prevTab = GetActiveInspectorTabTag();
