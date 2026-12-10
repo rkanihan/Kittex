@@ -159,6 +159,14 @@ public partial class MainWindow
         if (WorkspaceInspectorPane?.IsVisible != true)
             return 0.0;
 
+        if (_hasExplicitInspectorWidth &&
+            ResolveEffectiveLayoutWidth() >= 960.0 &&
+            double.IsFinite(_inspectorDockWidth) &&
+            _inspectorDockWidth > 1.0)
+        {
+            return _inspectorDockWidth;
+        }
+
         if (RootLayoutGrid is not null &&
             RootLayoutGrid.ColumnDefinitions.Count >= 4 &&
             RootLayoutGrid.ColumnDefinitions[3].Width.IsAbsolute &&
