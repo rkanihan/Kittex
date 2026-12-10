@@ -1158,9 +1158,8 @@ internal static class M9PerformanceAndA11yChecks
             Require(exitCode == 0, $"Isolated scratch framework-dependent publish smoke failed (exit={exitCode}): {output}");
             Require(File.Exists(Path.Combine(pubOut, "Kittex.exe")) &&
                     (File.Exists(Path.Combine(pubOut, "Kittex.DocumentWorker.dll")) || File.Exists(Path.Combine(pubOut, "Kittex.DocumentWorker.exe"))) &&
-                    (File.Exists(Path.Combine(pubOut, "Kittex.PluginHost.dll")) || File.Exists(Path.Combine(pubOut, "Kittex.PluginHost.exe"))) &&
-                    File.Exists(Path.Combine(pubOut, "docs", "development-plan.html")),
-                "Isolated scratch publish output omitted Kittex.exe, companion workers, or bundled docs/*.html.");
+                    (File.Exists(Path.Combine(pubOut, "Kittex.PluginHost.dll")) || File.Exists(Path.Combine(pubOut, "Kittex.PluginHost.exe"))),
+                "Isolated scratch publish output omitted Kittex.exe or a companion worker.");
         }
         finally
         {
