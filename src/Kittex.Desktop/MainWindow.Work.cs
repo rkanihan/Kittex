@@ -370,7 +370,7 @@ public partial class MainWindow
                 _preserveRestoredInspectorWidthAcrossStartupLayout &&
                 _restoredInspectorDockWidth is { } restoredWidth)
             {
-                _inspectorDockWidth = restoredWidth;
+                _inspectorDockWidth = Math.Clamp(restoredWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
                 _preserveRestoredInspectorWidthAcrossStartupLayout = false;
                 _restoredInspectorDockWidth = null;
             }

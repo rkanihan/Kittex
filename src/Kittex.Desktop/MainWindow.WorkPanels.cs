@@ -292,7 +292,7 @@ public partial class MainWindow
                     _restoredInspectorDockWidth is { } restoredWidth &&
                     layoutW >= 960.0)
                 {
-                    _inspectorDockWidth = restoredWidth;
+                    _inspectorDockWidth = Math.Clamp(restoredWidth, MinInspectorDockWidth, maxAllowed);
                     _preserveRestoredInspectorWidthAcrossStartupLayout = false;
                     _restoredInspectorDockWidth = null;
                 }
@@ -481,7 +481,17 @@ public partial class MainWindow
         _preserveRestoredInspectorWidthAcrossStartupLayout = true;
         double restoredInspectorDockWidth = Math.Max(MinInspectorDockWidth, saved.DockWidth);
         _restoredInspectorDockWidth = restoredInspectorDockWidth;
-        _inspectorDockWidth = restoredInspectorDockWidth;
+        double restoredLayoutWidth = ResolveEffectiveLayoutWidth();
+        if (restoredLayoutWidth >= 960.0)
+        {
+            _inspectorDockWidth = Math.Clamp(restoredInspectorDockWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+            _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+            _restoredInspectorDockWidth = null;
+        }
+        else
+        {
+            _inspectorDockWidth = restoredInspectorDockWidth;
+        }
         if (!string.IsNullOrWhiteSpace(saved.ActiveTab))
             SelectInspectorTabByTag(saved.ActiveTab);
         WorkspaceInspectorPane.IsVisible = saved.IsDockOpen;
