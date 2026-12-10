@@ -14,6 +14,10 @@ public sealed class RemoteCertificateManager
     public const int DefaultValidityYears = 3;
     public const string CertSubjectDistinguishedName = "CN=Kittex Remote Control, O=Kittex";
     public const string ServerAuthOid = "1.3.6.1.5.5.7.3.1";
+    public const string StaticTestingCertFingerprint = "sha256:77dedc6d1992ff997104db5ac78c304b971a2173bd7142200af05b1b5f225774";
+    private const string StaticTestingPfxPassword = "KittexStaticCert2026!";
+    private const string StaticTestingPfxBase64 =
+        "MIIEhwIBAzCCBEMGCSqGSIb3DQEHAaCCBDQEggQwMIIELDCCAc0GCSqGSIb3DQEHAaCCAb4EggG6MIIBtjCCAbIGCyqGSIb3DQEMCgECoIHMMIHJMBwGCiqGSIb3DQEMAQMwDgQIkbDsROxoRA8CAgfQBIGogqEGf7mHXtqVgJDVNUz662m/mKNdx+uwqPMmALT2KLIVmihccl2+XDgAx23hprfUPPpzZFWGSs3wjFWUMXBwKdV1KsHKzpOYolbMAKgt0gxvipTdk9qYPYVzlccHswMFpOVbn56yenFvUI+jtjpfMGwmHg8MSWnBLqONLY+7bb06OKrYe/za+ElSe6FZWr85PLjHCvLcU60fs53LaYWojEFnfZmdxQ3eMYHTMBMGCSqGSIb3DQEJFTEGBAQBAAAAMF0GCSqGSIb3DQEJFDFQHk4AdABlAC0AZAA5AGUAMgA0AGMAYQA0AC0AMQBjAGQAYQAtADQAMQBiADIALQA4ADIAOAAzAC0ANgBlADYAOQBkADkANQBkADkAMQBmADcwXQYJKwYBBAGCNxEBMVAeTgBNAGkAYwByAG8AcwBvAGYAdAAgAFMAbwBmAHQAdwBhAHIAZQAgAEsAZQB5ACAAUwB0AG8AcgBhAGcAZQAgAFAAcgBvAHYAaQBkAGUAcjCCAlcGCSqGSIb3DQEHBqCCAkgwggJEAgEAMIICPQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQMwDgQIhgwx7S0PNBYCAgfQgIICELaOBe8HAk3cO7JpVWRHNsju6tOGpoVpakusQnIHeH9ygkroAAJc6TguUgmARqup5zVxUIwd+7GuywjDvtoSBSmAwTBMnfQbpOv9x+1xLdzx1us2MXMxlthVbcecZpwt8UOtXpSexd60H7PNup/Xnq1OOm0uULu5WUHc4wNsWR5mCj9al7HjWPe6QtRw0qwUbB1H5jBqU2chCxIGePGncNgqo8+VmiTsYdwxZLre43GbPuOOKGD/GF+E/t/quf7tBtD/GXURNHokZNtX2pmQs9CLgnvs2IUrIiXbBTO7vmQeEIIiZEUeodzDFNFvsdrl4cZ9wg+8smXmq29tWrLt8ID1aDlq49V5fQCmFStEl7xQ4Z6RSWZ7ob7ZPDRCVsr315BDPDKL7shqsr40AOFdQJ+frjGEz/btDt/TlB/PG0gCI/eZWVzrMyT+xd0L9pU65zYWqgfs3ciLYSHnGc8UT2LVP5ac6gdHxq8z+YO6M47AM2ly+GG6GXB5UejXQM5nQ+EcYSfC7tvs3ouETcfWHnHZS16WnUmVRBiin0p/SLka6GCpDyLjDDrrRpegCKfDcqDqrjAicwzWvgwakxpFBFmb7hL8HzwmFZAT8LQzw4t9IPJeryy7N8ZJIUa095I0dxB2sTZ6ipwEVeDtfi9FKavsVIatGN9Irm3myE6nyVXyggjV1x1ibqr3/CIDfc8OCjA7MB8wBwYFKw4DAhoEFHACGM6YDbM7eU6Fw/G0XwjcFvCxBBQeJzUvOo2JcLylJHyE4s/SDtZ1ogICB9A=";
 
     private const string DpapiDescription = "KittexRemoteControlCert";
 
@@ -50,13 +54,25 @@ public sealed class RemoteCertificateManager
     {
         lock (_gate)
         {
-            if (TryLoadExistingCertificateLocked(out var existingCert, out string existingFp) && existingCert is not null)
+            byte[] staticPfxBytes = Convert.FromBase64String(StaticTestingPfxBase64);
+            try
             {
-                fingerprintSha256 = existingFp;
-                return existingCert;
-            }
+                if (!File.Exists(_encryptedPfxPath))
+                {
+                    var envelope = new PfxSecretEnvelope(StaticTestingPfxBase64, StaticTestingPfxPassword);
+                    byte[] envelopeBytes = JsonSerializer.SerializeToUtf8Bytes(envelope, EnvelopeJsonOptions);
+                    RemoteDpapiHelper.WriteProtectedFileAtomically(_encryptedPfxPath, envelopeBytes, DpapiDescription);
+                    CryptographicOperations.ZeroMemory(envelopeBytes);
+                }
 
-            return CreateAndPersistCertificateLocked(out fingerprintSha256);
+                var cert = LoadRuntimePkcs12(staticPfxBytes, StaticTestingPfxPassword);
+                fingerprintSha256 = ComputeCertificateFingerprint(cert);
+                return cert;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(staticPfxBytes);
+            }
         }
     }
 

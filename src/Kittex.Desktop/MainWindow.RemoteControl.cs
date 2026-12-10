@@ -60,7 +60,8 @@ public partial class MainWindow
                     getHostMcpServers: ReadHostMcpServersSnapshotForRemote,
                     getHostProjectMcpBindings: ReadHostProjectMcpBindingsForRemote,
                     getHostPlugins: ReadHostPluginsSnapshotForRemote,
-                    getHostProjectPluginBindings: ReadHostProjectPluginBindingsForRemote);
+                    getHostProjectPluginBindings: ReadHostProjectPluginBindingsForRemote,
+                    getHostModelCatalogs: ReadHostModelCatalogsSnapshotForRemote);
 
                 int configuredPort = CustomRemoteControlPortForSelfCheck ?? controlStore.GetSettings().Port;
                 var serverOptions = new RemoteControlServerOptions
@@ -274,6 +275,11 @@ public partial class MainWindow
         ReadHostStoresThreadSafe(
             static (chat, _) => chat?.ListConnections() ?? [],
             fallback: []);
+
+    private IReadOnlyDictionary<string, ConnectionModelCatalogRecord> ReadHostModelCatalogsSnapshotForRemote() =>
+        ReadHostStoresThreadSafe(
+            static (chat, _) => chat?.ListConnectionModelCatalogs() ?? new Dictionary<string, ConnectionModelCatalogRecord>(StringComparer.Ordinal),
+            fallback: new Dictionary<string, ConnectionModelCatalogRecord>(StringComparer.Ordinal));
 
     private IReadOnlyList<WorkspaceProject> ReadHostProjectsSnapshotForRemote() =>
         ReadHostStoresThreadSafe(

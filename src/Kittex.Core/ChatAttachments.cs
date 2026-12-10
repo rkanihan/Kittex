@@ -766,10 +766,8 @@ public static class ChatContextInspector
         long contextTokens = model switch
         {
             _ when model.StartsWith("gpt-4.1", StringComparison.Ordinal) => 1_000_000,
-            _ when model.StartsWith("gpt-5", StringComparison.Ordinal) => 400_000,
-            _ when model.StartsWith("o1", StringComparison.Ordinal) ||
-                   model.StartsWith("o3", StringComparison.Ordinal) ||
-                   model.StartsWith("o4", StringComparison.Ordinal) => 200_000,
+            _ when ProviderModelCatalog.HasMajorVersionAtLeast(model, "gpt-", 5) => 400_000,
+            _ when ProviderModelCatalog.IsOpenAiOSeriesModel(model) => 200_000,
             _ => 128_000
         };
 
@@ -860,7 +858,7 @@ public static class ChatContextInspector
         }
 
         bool supportsVision = model.Contains("vision", StringComparison.Ordinal) ||
-                              model.StartsWith("grok-4", StringComparison.Ordinal);
+                              ProviderModelCatalog.HasMajorVersionAtLeast(model, "grok-", 4);
 
         return new ModelCapabilities(
             SupportsChat: true,

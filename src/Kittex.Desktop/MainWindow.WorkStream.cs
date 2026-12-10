@@ -254,7 +254,7 @@ public partial class MainWindow
         if (WorkPolicyPicker is not null)
         {
             WorkPolicyPicker.IsVisible = isWork;
-            WorkPolicyPicker.IsEnabled = available && !streaming && _activeProject is not null;
+            WorkPolicyPicker.IsEnabled = available && !streaming;
             SelectWorkPolicyInPickerWithoutEvent(_selectedWorkExecutionPolicy);
         }
 
@@ -311,11 +311,12 @@ public partial class MainWindow
         _selectedWorkExecutionPolicy = policy;
         SelectWorkPolicyInPickerWithoutEvent(policy);
 
-        if (_activeProject is { } proj && _workspaceStore is not null)
+        if (_workspaceStore is not null)
         {
             string? threadId = _thread?.Id;
             await InStorageAsync(() =>
             {
+                var proj = _activeProject ?? _workspaceStore.EnsureGeneralWorkScopeProject();
                 _workspaceStore.SetWorkExecutionPolicy(proj.Id, policy);
                 if (!string.IsNullOrWhiteSpace(threadId))
                     _workspaceStore.SetWorkExecutionPolicy(proj.Id, policy, threadId);
@@ -593,14 +594,7 @@ public partial class MainWindow
         if (_workspaceStore is null || _store is null)
             return;
 
-        if (_activeProject is not { } proj)
-        {
-            ShowNotice(
-                "Select or create a project before running Work tasks.",
-                "work_prompt",
-                "project_required");
-            return;
-        }
+        var proj = _activeProject ?? await InStorageAsync(() => _workspaceStore.EnsureGeneralWorkScopeProject());
 
         var runner = EnsureWorkAgentRunner();
         if (runner is null)
@@ -838,7 +832,7 @@ public partial class MainWindow
             {
                 try
                 {
-                    while (!_closing && _activeProject?.Id == project.Id)
+                    while (!_closing && (_activeProject?.Id ?? WorkspaceStore.GeneralWorkProjectId) == project.Id)
                     {
                         bool hasStructural;
                         lock (_workLiveCoalesceGate)
@@ -867,7 +861,7 @@ public partial class MainWindow
                             }
                         }
 
-                        if (_closing || _activeProject?.Id != project.Id)
+                        if (_closing || (_activeProject?.Id ?? WorkspaceStore.GeneralWorkProjectId) != project.Id)
                             break;
 
                         bool structural;
@@ -919,7 +913,7 @@ public partial class MainWindow
                     lock (_workLiveCoalesceGate)
                     {
                         morePending = !_closing &&
-                                      _activeProject?.Id == project.Id &&
+                                      (_activeProject?.Id ?? WorkspaceStore.GeneralWorkProjectId) == project.Id &&
                                       (_pendingWorkStructuralRefresh ||
                                        _pendingWorkTextDelta.Length > 0 ||
                                        _pendingWorkThinkingActivity is not null);
@@ -1176,8 +1170,10 @@ public partial class MainWindow
         string decision,
         bool autoResume = true)
     {
-        if (_activeProject is not { } proj || _workCoordinator is null)
+        if (_workCoordinator is null || _workspaceStore is null)
             return null;
+
+        var proj = _activeProject ?? await InStorageAsync(() => _workspaceStore.EnsureGeneralWorkScopeProject());
 
         var existing = await InStorageAsync(() => _workCoordinator.Store.RequireWorkApproval(approvalId));
         if (existing.Status != WorkApprovalStatus.Pending)
@@ -1458,7 +1454,7 @@ public partial class MainWindow
 
     private void RenderUnifiedWorkStreamOnUi()
     {
-        if (WorkStreamItemsPanel is null || WorkStreamEmptyBanner is null)
+        if (WorkStreamItemsPanel is null)
             return;
 
         var taskApprovals = _selectedWorkTask?.Approvals ?? [];
@@ -1873,8 +1869,6 @@ public partial class MainWindow
             _latestWorkAssistantMessageCard = realizedAst;
             _latestWorkAssistantMessageCard.SetCanRegenerate(canRegenLatest);
         }
-
-        WorkStreamEmptyBanner.IsVisible = virtualEntries.Count == 0;
     }
 
     private void UpdateLatestWorkCardCanRegenerate(bool canRegenerate)

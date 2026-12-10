@@ -1854,8 +1854,14 @@ internal static class SubscriptionAndProviderChecks
         // OpenAI
         Require(ProviderModelCatalog.GetSupportedThinkingEfforts("openai", "gpt-5.2").SequenceEqual(allSix) &&
                 ProviderModelCatalog.GetSupportedThinkingEfforts("openai", "gpt-5").SequenceEqual(allSix) &&
-                ProviderModelCatalog.SupportsThinkingEffort("openai", "gpt-5.2"),
-            "OpenAI gpt-5.2 / gpt-5 supported thinking efforts mismatch.");
+                ProviderModelCatalog.GetSupportedThinkingEfforts("openai", "gpt-6.1-terra").SequenceEqual(allSix) &&
+                ProviderModelCatalog.GetSupportedThinkingEfforts("openai", "gpt-6.2-sol").SequenceEqual(allSix) &&
+                ProviderModelCatalog.SupportsThinkingEffort("openai", "gpt-5.2") &&
+                ProviderModelCatalog.SupportsThinkingEffort("openai", "gpt-6.1-terra"),
+            "OpenAI gpt-5 / gpt-6.x supported thinking efforts mismatch.");
+        Require(!ProviderModelCatalog.SupportsThinkingEffort("openai", "gpt-4o-mini") &&
+                !ProviderModelCatalog.SupportsThinkingEffort("openai", "gpt-image-2.5-sunburst"),
+            "OpenAI legacy/image models must not advertise thinking efforts.");
         Require(ProviderModelCatalog.GetSupportedThinkingEfforts("openai", "gpt-5.2-pro").SequenceEqual(noOffWithXHigh) &&
                 ProviderModelCatalog.NormalizeThinkingEffort("openai", "gpt-5.2-pro", ThinkingEffort.Off) == ThinkingEffort.Default &&
                 ProviderModelCatalog.NormalizeThinkingEffort("openai", "gpt-5.2-pro", ThinkingEffort.ExtraHigh) == ThinkingEffort.ExtraHigh,
@@ -1879,11 +1885,12 @@ internal static class SubscriptionAndProviderChecks
 
         // Anthropic
         Require(ProviderModelCatalog.GetSupportedThinkingEfforts("anthropic", "claude-sonnet-4-5").SequenceEqual(allSix) &&
+                ProviderModelCatalog.GetSupportedThinkingEfforts("anthropic", "claude-opus-5-5").SequenceEqual(allSix) &&
                 ProviderModelCatalog.GetSupportedThinkingEfforts("anthropic", "claude-3-7-sonnet-latest").SequenceEqual(allSix) &&
                 ProviderModelCatalog.SupportsThinkingEffort("anthropic", "claude-sonnet-4-5") &&
                 ProviderModelCatalog.NormalizeThinkingEffort("anthropic", "claude-sonnet-4-5", ThinkingEffort.ExtraHigh) == ThinkingEffort.ExtraHigh &&
                 ProviderModelCatalog.NormalizeThinkingEffort("anthropic", "claude-sonnet-4-5", ThinkingEffort.Off) == ThinkingEffort.Off,
-            "Anthropic claude-sonnet-4-5 extended thinking capability mismatch.");
+            "Anthropic claude-sonnet-4-5 / claude-opus-5-5 extended thinking capability mismatch.");
         Require(!ProviderModelCatalog.SupportsThinkingEffort("anthropic", "claude-3-5-haiku-latest") &&
                 ProviderModelCatalog.GetSupportedThinkingEfforts("anthropic", "claude-3-5-haiku-latest").Count == 0 &&
                 ProviderModelCatalog.NormalizeThinkingEffort("anthropic", "claude-3-5-haiku-latest", ThinkingEffort.Medium) == ThinkingEffort.Default,
@@ -1916,6 +1923,8 @@ internal static class SubscriptionAndProviderChecks
         Require(ProviderModelCatalog.GetSupportedThinkingEfforts("compatible", "deepseek-r1-distill-qwen").SequenceEqual(offUpToHigh) &&
                 ProviderModelCatalog.GetSupportedThinkingEfforts("compatible", "qwq-32b").SequenceEqual(offUpToHigh) &&
                 ProviderModelCatalog.GetSupportedThinkingEfforts("compatible", "qwen3-32b").SequenceEqual(offUpToHigh) &&
+                ProviderModelCatalog.GetSupportedThinkingEfforts("compatible", "openai/gpt-6.1-terra").SequenceEqual(offUpToHigh) &&
+                ProviderModelCatalog.GetSupportedThinkingEfforts("compatible", "anthropic/claude-opus-5.5").SequenceEqual(offUpToHigh) &&
                 !ProviderModelCatalog.SupportsThinkingEffort("compatible", "llama3.2-local"),
             "Compatible thinking capability matrix mismatch.");
 
@@ -1942,6 +1951,7 @@ internal static class SubscriptionAndProviderChecks
             ("gpt-5.2", ThinkingEffort.Medium, "medium"),
             ("gpt-5.2", ThinkingEffort.High, "high"),
             ("gpt-5.2", ThinkingEffort.ExtraHigh, "xhigh"),
+            ("gpt-6.1-terra", ThinkingEffort.ExtraHigh, "xhigh"),
             ("gpt-5", ThinkingEffort.ExtraHigh, "high"),
             ("o3", ThinkingEffort.ExtraHigh, "high"),
             ("o3", ThinkingEffort.Off, null)

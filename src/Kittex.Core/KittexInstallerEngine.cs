@@ -1124,8 +1124,7 @@ public sealed class KittexInstallerEngine
             "Kittex.exe",
             "Kittex.DocumentWorker.exe",
             "Kittex.PluginHost.exe",
-            "KittexUninstall.exe",
-            Path.Combine("docs", "development-plan.html")
+            "KittexUninstall.exe"
         ];
 
         foreach (string rel in requiredRelativePaths)

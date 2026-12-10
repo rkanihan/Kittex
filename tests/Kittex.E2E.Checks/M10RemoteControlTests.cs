@@ -40,7 +40,7 @@ public static class M10RemoteControlTests
 
                 ctx.Equal(JsonWire.GetString(statusCore, "authorizedPeerIp", "authorizedRemoteIp"), "44.64.0.24", "Authorized peer IP == 44.64.0.24");
                 ctx.Equal(JsonWire.GetInt32(statusCore, "port", "configuredPort"), 47831, "Default port == 47831");
-                ctx.Require(JsonWire.TokenEquals(JsonWire.GetString(statusCore, "capabilityCeiling", "capability"), "workspace_work"), "Default capability == workspace_work");
+                ctx.Require(JsonWire.TokenEquals(JsonWire.GetString(statusCore, "capabilityCeiling", "capability"), "full_host_control"), "Default capability == full_host_control");
                 ctx.Require(JsonWire.TokenEquals(JsonWire.GetString(statusCore, "approvalPolicy"), "remote_or_host"), "Default approvalPolicy == remote_or_host");
                 var initialFp = ctx.NotNullOrWhiteSpace(JsonWire.GetString(statusCore, "certificateFingerprint", "certificateFingerprintSha256", "certFingerprintSha256"), "Initial certificateFingerprint");
                 ctx.Require(Regex.IsMatch(initialFp, @"^sha256:[0-9a-f]{64}$"), $"Fingerprint format '{initialFp}'");

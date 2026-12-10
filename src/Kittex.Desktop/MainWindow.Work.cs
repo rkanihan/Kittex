@@ -809,32 +809,18 @@ public partial class MainWindow
         if (_workCoordinator is null || _workspaceStore is null || WorkSurfaceRoot is null)
             return;
 
-        if (_activeProject is not { } proj)
-        {
-            _activeProjectTasks = [];
-            _selectedWorkTask = null;
-            _selectedWorkStepId = null;
-            _activeProjectGrants = [];
-            _activeStagedChanges = [];
-            _selectedStagedChangeId = null;
-            _activeCommandRuns = [];
-            _selectedCommandRunId = null;
-            _pendingGrantPrompt = null;
-            _workStreamTurns = [];
-            _workStreamActivities = [];
-            _activeProjectAgentRuns = [];
-            _activeChangesSummary = null;
-            RenderWorkSurfaceOnUi(null, null, null, null);
-            return;
-        }
-
-        string effectiveTaskPref = preferTaskId ?? _liveStreamingTaskId ?? _selectedWorkTask?.Id ?? "";
         string? threadId = _thread?.Id;
+        bool isProjectless = _activeProject is null;
+        string expectedProjectId = _activeProject?.Id ?? WorkspaceStore.GeneralWorkProjectId;
 
         var snapshot = await InStorageAsync(() =>
         {
-            var tasks = _workCoordinator.Store.ListWorkTasks(proj.Id);
+            var proj = _activeProject ?? _workspaceStore.EnsureGeneralWorkScopeProject();
+            var tasks = isProjectless
+                ? (string.IsNullOrWhiteSpace(threadId) ? [] : _workCoordinator.Store.ListWorkTasks(proj.Id, threadId))
+                : _workCoordinator.Store.ListWorkTasks(proj.Id);
             WorkTask? chosen = null;
+            string effectiveTaskPref = preferTaskId ?? _liveStreamingTaskId ?? _selectedWorkTask?.Id ?? "";
             if (!string.IsNullOrWhiteSpace(effectiveTaskPref))
                 chosen = tasks.FirstOrDefault(t => string.Equals(t.Id, effectiveTaskPref, StringComparison.Ordinal));
             chosen ??= tasks.FirstOrDefault(t => !string.IsNullOrWhiteSpace(threadId) && string.Equals(t.ThreadId, threadId, StringComparison.Ordinal));
@@ -940,7 +926,7 @@ public partial class MainWindow
                 ChangesSummary: changesSummary);
         });
 
-        if (_closing || _activeProject?.Id != proj.Id)
+        if (_closing || (_activeProject?.Id ?? WorkspaceStore.GeneralWorkProjectId) != expectedProjectId)
             return;
 
         _activeProjectTasks = snapshot.Tasks;
@@ -970,7 +956,8 @@ public partial class MainWindow
 
     private void ApplyHydratedWorkTaskToUi(WorkTask hydratedTask, bool selectTask)
     {
-        if (_closing || _activeProject?.Id != hydratedTask.ProjectId)
+        string currentEffProjectId = _activeProject?.Id ?? WorkspaceStore.GeneralWorkProjectId;
+        if (_closing || currentEffProjectId != hydratedTask.ProjectId)
             return;
 
         var list = _activeProjectTasks.ToList();
@@ -1002,13 +989,9 @@ public partial class MainWindow
         string? preferCommandId,
         WorkDiffInspection? diffInspection)
     {
-        if (WorkNoProjectBanner is not null && WorkNoProjectLabel is not null)
+        if (WorkNoProjectBanner is not null)
         {
-            bool missingProjOrRoot = _activeProject is null || string.IsNullOrWhiteSpace(_activeProject.RootPath);
-            WorkNoProjectBanner.IsVisible = missingProjOrRoot;
-            WorkNoProjectLabel.Text = _activeProject is null
-                ? "Select or create a project workspace to plan Work steps, inspect scoped files, review diffs, and run bounded local commands."
-                : $"Project “{_activeProject.Name}” has no workspace folder yet — browser, Computer Use, and host actions still work, or choose Configure project… to assign a folder.";
+            WorkNoProjectBanner.IsVisible = false;
         }
 
         if (_pendingGrantPrompt is { } activePrompt)
@@ -2580,8 +2563,7 @@ public partial class MainWindow
     {
         if (_activeSurfaceMode != WorkSurfaceMode.Work ||
             connection.Provider != "codex" ||
-            _workCoordinator is null ||
-            _activeProject is null)
+            _workCoordinator is null)
         {
             return await PrepareProviderAsync(connection);
         }
@@ -2604,7 +2586,7 @@ public partial class MainWindow
         }
 
         string? customExe = _codexCustomExecutables.GetValueOrDefault(connection.Id);
-        string? effectiveWorkspace = _activeProject.RootPath ?? connection.WorkspaceId;
+        string? effectiveWorkspace = _activeProject?.RootPath ?? connection.WorkspaceId;
 
         Func<CodexApprovalRequest, CancellationToken, Task<CodexApprovalDecision>> workApprovalHandler =
             (request, ct) => HandleWorkModeCodexApprovalAsync(request, ct);

@@ -11,6 +11,7 @@ namespace Kittex.Core;
 public sealed partial class WorkspaceStore : IDisposable
 {
     public const int CurrentSchemaVersion = 3;
+    public const string GeneralWorkProjectId = "__kittex_general_work__";
     public const int MaxIndexableFileBytes = 2 * 1024 * 1024;
     public const int IndexBatchSize = 250;
     private const string ActiveProjectSettingKey = "active_project_id";
@@ -432,6 +433,31 @@ public sealed partial class WorkspaceStore : IDisposable
         }
     }
 
+    public static bool IsGeneralWorkProject(string? projectId) =>
+        !string.IsNullOrWhiteSpace(projectId) &&
+        string.Equals(projectId.Trim(), GeneralWorkProjectId, StringComparison.Ordinal);
+
+    public WorkspaceProject EnsureGeneralWorkScopeProject()
+    {
+        lock (_gate)
+        {
+            if (GetProjectInternal(GeneralWorkProjectId, null) is { } existing)
+                return existing;
+
+            long now = NowUtcMs();
+            Execute("""
+                INSERT OR IGNORE INTO projects (id, name, root_path, instructions, created_utc, updated_utc)
+                VALUES ($id, 'General Work', NULL, '', $created, $updated);
+                """, null,
+                ("$id", GeneralWorkProjectId),
+                ("$created", now),
+                ("$updated", now));
+
+            return GetProjectInternal(GeneralWorkProjectId, null)
+                ?? new WorkspaceProject(GeneralWorkProjectId, "General Work", null, "", now, now);
+        }
+    }
+
     public IReadOnlyList<WorkspaceProject> ListProjects()
     {
         lock (_gate)
@@ -439,6 +465,7 @@ public sealed partial class WorkspaceStore : IDisposable
             using var cmd = Command("""
                 SELECT id, name, root_path, instructions, created_utc, updated_utc
                 FROM projects
+                WHERE id != '__kittex_general_work__'
                 ORDER BY created_utc ASC, rowid ASC;
                 """, null);
             using var reader = cmd.ExecuteReader();

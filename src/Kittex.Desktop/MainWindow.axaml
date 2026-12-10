@@ -305,21 +305,6 @@
             </Border>
 
             <StackPanel x:Name="WorkApprovalsPanel" IsVisible="False" Spacing="6" />
-
-            <Border x:Name="WorkStreamEmptyBanner" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Rule}"
-                    BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="16,14">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Unified Work conversation stream" FontWeight="SemiBold" FontSize="13" />
-                  <TextBlock x:Name="WorkStreamEmptyLabel" FontSize="12.5" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
-                             Text="Describe what to build, fix, or review in the composer below. Reference project files with @relative/path, choose an autonomy policy (Plan first, Ask before edits and commands, or Auto within project scope), and inspect Preview, Files, Changes, or Activity in the resizable dock." />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top" HorizontalAlignment="Right">
-                  <local:BlossomSprigAccent Variant="Corner" ArtVariant="WelcomeWeepingBough" Width="76" Height="28" />
-                  <local:BlossomSprigAccent ArtVariant="FloatingSakuraPetals" Width="72" Height="22" />
-                </StackPanel>
-              </Grid>
-            </Border>
           </StackPanel>
 
           <ScrollViewer x:Name="WorkScrollViewer" Grid.Row="1" IsVisible="False" VerticalScrollBarVisibility="Auto"

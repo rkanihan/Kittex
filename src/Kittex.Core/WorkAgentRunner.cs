@@ -311,7 +311,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var project = Store.RequireProject(request.ProjectId);
+        var project = string.IsNullOrWhiteSpace(request.ProjectId)
+            ? Store.EnsureGeneralWorkScopeProject()
+            : Store.RequireProject(request.ProjectId);
 
         if (!string.IsNullOrWhiteSpace(request.InlineDecision))
         {
@@ -885,7 +887,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         if (request.RoleName is not null && string.IsNullOrWhiteSpace(request.RoleName))
             throw new WorkspaceValidationException("invalid_argument", "Subagent role name must not be whitespace.");
 
-        var project = Store.RequireProject(request.ProjectId);
+        var project = string.IsNullOrWhiteSpace(request.ProjectId)
+            ? Store.EnsureGeneralWorkScopeProject()
+            : Store.RequireProject(request.ProjectId);
         var subMentions = ParseAndValidatePromptMentions(project, request.Objective);
         if (!string.IsNullOrWhiteSpace(project.RootPath))
         {
@@ -2073,8 +2077,22 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             includePersonalMemories: !isPrivateThread);
 
         var sb = new StringBuilder();
-        sb.AppendLine("You are Kittex Work Agent operating inside a scoped local project workspace.");
-        sb.AppendLine("Use structured Work tools (`update_plan`, `read_file`, `list_directory`, `search_project`, `edit_file`, `run_command`, `delegate_subagent`, `compare_revisions`) and document artifact tools (`artifact_read`, `artifact_create`, `artifact_revise`, `artifact_compare`, `artifact_annotate`, `artifact_export`) to inspect files, create or revise Office/PDF/text artifacts, apply scoped edits, and run verification checks.");
+        bool hasWorkspaceRoot = !string.IsNullOrWhiteSpace(project.RootPath);
+        if (hasWorkspaceRoot)
+        {
+            sb.AppendLine("You are Kittex Work Agent operating inside a scoped local project workspace.");
+            sb.AppendLine("Use structured Work tools (`update_plan`, `read_file`, `list_directory`, `search_project`, `edit_file`, `run_command`, `delegate_subagent`, `compare_revisions`) and document artifact tools (`artifact_read`, `artifact_create`, `artifact_revise`, `artifact_compare`, `artifact_annotate`, `artifact_export`) to inspect files, create or revise Office/PDF/text artifacts, apply scoped edits, and run verification checks.");
+        }
+        else if (WorkspaceStore.IsGeneralWorkProject(project.Id))
+        {
+            sb.AppendLine("You are Kittex Work Agent operating without a project workspace folder.");
+            sb.AppendLine("Use `update_plan`, `delegate_subagent`, document artifact tools (`artifact_read`, `artifact_create`, `artifact_revise`, `artifact_compare`, `artifact_annotate`, `artifact_export`), and available host/automation tools (`host_file`, `run_powershell`, `browser_*`, `uia_*`, `computer_use`, `screen_capture`) or connector tools to complete the user's request.");
+        }
+        else
+        {
+            sb.AppendLine($"You are Kittex Work Agent operating in project '{project.Name}' (no workspace folder configured).");
+            sb.AppendLine("Use `update_plan`, `delegate_subagent`, document artifact tools (`artifact_read`, `artifact_create`, `artifact_revise`, `artifact_compare`, `artifact_annotate`, `artifact_export`), and available host/automation tools (`host_file`, `run_powershell`, `browser_*`, `uia_*`, `computer_use`, `screen_capture`) or connector tools to complete the user's request.");
+        }
         if (!isPrivateThread)
         {
             sb.AppendLine(LeastPrivilegeToolHierarchy.SystemPromptGuidance);
@@ -2272,7 +2290,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             return [];
 
         if (string.IsNullOrWhiteSpace(project.RootPath))
-            throw new WorkspaceValidationException("invalid_argument", "Project root path is required to resolve @-mentions.");
+            return [];
 
         var normalized = new List<string>(rawMentions.Count);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2369,7 +2387,8 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         Func<string, bool>? toolFilter = null)
     {
         var provider = ResolveModelProvider(connection);
-        var baseTools = BuildWorkToolDefinitions();
+        bool hasWorkspaceRoot = !string.IsNullOrWhiteSpace(project.RootPath);
+        var baseTools = BuildWorkToolDefinitions(hasWorkspaceRoot);
         bool isPrivateThread = Store.GetThreadBinding(threadId)?.IsPrivate ?? false;
         IReadOnlyDictionary<string, ConnectorDynamicToolBinding>? connectorToolBindings = null;
         IReadOnlyList<ChatToolDefinition> tools = baseTools;
@@ -3782,6 +3801,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
                 case "read_file":
                 {
+                    if (string.IsNullOrWhiteSpace(project.RootPath))
+                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session. Use host_file, run_powershell, browser_*, or artifact_* tools instead." }), true, false, null);
+
                     string path = GetJsonString(root, "path") ?? GetJsonString(root, "relativePath") ?? "";
                     if (string.IsNullOrWhiteSpace(path))
                         return (JsonSerializer.Serialize(new { ok = false, errorCode = "invalid_argument", message = "path is required." }), true, false, null);
@@ -3820,6 +3842,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
                 case "list_directory":
                 {
+                    if (string.IsNullOrWhiteSpace(project.RootPath))
+                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session. Use host_file (action='list_directory'), run_powershell, browser_*, or artifact_* tools instead." }), true, false, null);
+
                     string path = GetJsonString(root, "path") ?? ".";
                     var (step, _) = Store.AddWorkStep(taskId, new WorkStepDraft($"List {path}", WorkStepKind.Read, path));
                     string grantId = EnsureInScopeExplorationGrant(project.Id, WorkCapability.Read, path, taskId, step.Id);
@@ -3853,6 +3878,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
                 case "search_project":
                 {
+                    if (string.IsNullOrWhiteSpace(project.RootPath))
+                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session. Use host_file, run_powershell, or artifact_* tools instead." }), true, false, null);
+
                     string query = GetJsonString(root, "query") ?? "";
                     if (string.IsNullOrWhiteSpace(query))
                         return (JsonSerializer.Serialize(new { ok = false, errorCode = "invalid_argument", message = "query is required." }), true, false, null);
@@ -3890,6 +3918,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
                 case "edit_file":
                 {
+                    if (string.IsNullOrWhiteSpace(project.RootPath))
+                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session. Use host_file, run_powershell, or artifact_* tools instead." }), true, false, null);
+
                     string path = GetJsonString(root, "path") ?? GetJsonString(root, "relativePath") ?? "";
                     string content = GetJsonString(root, "content") ?? "";
                     if (string.IsNullOrWhiteSpace(path))
@@ -3976,6 +4007,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
                 case "run_command":
                 {
+                    if (string.IsNullOrWhiteSpace(project.RootPath))
+                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session. Use run_powershell instead." }), true, false, null);
+
                     string executable = GetJsonString(root, "executable") ?? GetJsonString(root, "command") ?? "";
                     if (string.IsNullOrWhiteSpace(executable))
                         return (JsonSerializer.Serialize(new { ok = false, errorCode = "invalid_argument", message = "executable is required." }), true, false, null);
@@ -4113,6 +4147,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
                 case "compare_revisions":
                 {
+                    if (string.IsNullOrWhiteSpace(project.RootPath))
+                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session." }), true, false, null);
+
                     string path = GetJsonString(root, "path") ?? GetJsonString(root, "relativePath") ?? "";
                     if (string.IsNullOrWhiteSpace(path))
                         return (JsonSerializer.Serialize(new { ok = false, errorCode = "invalid_argument", message = "path is required." }), true, false, null);
@@ -5320,6 +5357,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
     private string ResolveOrCreateThread(string projectId, string? requestedThreadId, string? taskId)
     {
+        bool isGeneral = WorkspaceStore.IsGeneralWorkProject(projectId);
+        string? bindProjectId = isGeneral ? null : projectId;
+
         if (!string.IsNullOrWhiteSpace(requestedThreadId))
         {
             string tid = requestedThreadId.Trim();
@@ -5331,14 +5371,15 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                     throw new WorkspaceNotFoundException("thread_not_found", $"Thread '{tid}' was not found.");
                 }
 
-                _ = Store.BindThread(tid, projectId, isPrivate: false);
+                _ = Store.BindThread(tid, bindProjectId, isPrivate: false);
             }
-            else if (existingBinding.ProjectId is not null &&
+            else if (!isGeneral &&
+                     existingBinding.ProjectId is not null &&
                      !string.Equals(existingBinding.ProjectId, projectId, StringComparison.Ordinal))
             {
                 throw new WorkspaceValidationException("invalid_argument", $"Thread '{tid}' belongs to a different project.");
             }
-            else if (existingBinding.ProjectId is null)
+            else if (!isGeneral && existingBinding.ProjectId is null)
             {
                 _ = Store.BindThread(tid, projectId, existingBinding.IsPrivate, existingBinding.Draft, existingBinding.Title);
             }
@@ -5351,18 +5392,21 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             return taskThreadId;
         }
 
-        var existingThreads = Store.ListProjectThreadIds(projectId);
-        if (existingThreads.Count > 0)
+        if (!isGeneral)
         {
-            string candidate = existingThreads[0];
-            if (ChatStore is null || ChatStore.ListThreads().Any(t => string.Equals(t.Id, candidate, StringComparison.Ordinal)))
-                return candidate;
+            var existingThreads = Store.ListProjectThreadIds(projectId);
+            if (existingThreads.Count > 0)
+            {
+                string candidate = existingThreads[0];
+                if (ChatStore is null || ChatStore.ListThreads().Any(t => string.Equals(t.Id, candidate, StringComparison.Ordinal)))
+                    return candidate;
+            }
         }
 
         string createdThreadId = ChatStore is not null
             ? ChatStore.CreateThread().Id
             : $"thread_{Guid.NewGuid():N}";
-        _ = Store.BindThread(createdThreadId, projectId, isPrivate: false);
+        _ = Store.BindThread(createdThreadId, bindProjectId, isPrivate: false);
         return createdThreadId;
     }
 
@@ -5511,26 +5555,34 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             ArtifactCards: artifactCards);
     }
 
-    private static IReadOnlyList<ChatToolDefinition> BuildWorkToolDefinitions() =>
-    [
-        new("update_plan", "Create or update structured Work task steps.",
-            """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string"},"targetPath":{"type":"string"},"status":{"type":"string"}},"required":["title"]}}},"required":["steps"]}"""),
-        new("read_file", "Read a UTF-8 file inside the scoped project workspace.",
-            """{"type":"object","properties":{"path":{"type":"string"},"maxBytes":{"type":"integer"}},"required":["path"]}"""),
-        new("list_directory", "List entries inside a scoped workspace directory.",
-            """{"type":"object","properties":{"path":{"type":"string"}}}"""),
-        new("search_project", "Search workspace files for text or symbols.",
-            """{"type":"object","properties":{"query":{"type":"string"},"pathPrefix":{"type":"string"},"limit":{"type":"integer"}},"required":["query"]}"""),
-        new("edit_file", "Stage and apply UTF-8 content to a file inside the scoped workspace.",
-            """{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"""),
-        new("run_command", "Run a bounded verification command inside the workspace.",
-            """{"type":"object","properties":{"executable":{"type":"string"},"arguments":{"type":"array","items":{"type":"string"}},"workingDirectory":{"type":"string"},"expectedEffects":{"type":"string"},"timeoutMs":{"type":"integer"}},"required":["executable"]}"""),
-        new("delegate_subagent", "Delegate a focused sub-objective to a child subagent.",
-            """{"type":"object","properties":{"roleName":{"type":"string"},"objective":{"type":"string"},"model":{"type":"string"}},"required":["objective"]}"""),
-        new("compare_revisions", "Compare two recorded file revisions or baseline/disk.",
-            """{"type":"object","properties":{"path":{"type":"string"},"left":{"type":"string"},"right":{"type":"string"},"layout":{"type":"string"},"presentation":{"type":"string"}},"required":["path"]}"""),
-        .. ArtifactToolSchemas.All
-    ];
+    private static IReadOnlyList<ChatToolDefinition> BuildWorkToolDefinitions(bool hasWorkspaceRoot = true) =>
+        hasWorkspaceRoot
+            ? [
+                new("update_plan", "Create or update structured Work task steps.",
+                    """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string"},"targetPath":{"type":"string"},"status":{"type":"string"}},"required":["title"]}}},"required":["steps"]}"""),
+                new("read_file", "Read a UTF-8 file inside the scoped project workspace.",
+                    """{"type":"object","properties":{"path":{"type":"string"},"maxBytes":{"type":"integer"}},"required":["path"]}"""),
+                new("list_directory", "List entries inside a scoped workspace directory.",
+                    """{"type":"object","properties":{"path":{"type":"string"}}}"""),
+                new("search_project", "Search workspace files for text or symbols.",
+                    """{"type":"object","properties":{"query":{"type":"string"},"pathPrefix":{"type":"string"},"limit":{"type":"integer"}},"required":["query"]}"""),
+                new("edit_file", "Stage and apply UTF-8 content to a file inside the scoped workspace.",
+                    """{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"""),
+                new("run_command", "Run a bounded verification command inside the workspace.",
+                    """{"type":"object","properties":{"executable":{"type":"string"},"arguments":{"type":"array","items":{"type":"string"}},"workingDirectory":{"type":"string"},"expectedEffects":{"type":"string"},"timeoutMs":{"type":"integer"}},"required":["executable"]}"""),
+                new("delegate_subagent", "Delegate a focused sub-objective to a child subagent.",
+                    """{"type":"object","properties":{"roleName":{"type":"string"},"objective":{"type":"string"},"model":{"type":"string"}},"required":["objective"]}"""),
+                new("compare_revisions", "Compare two recorded file revisions or baseline/disk.",
+                    """{"type":"object","properties":{"path":{"type":"string"},"left":{"type":"string"},"right":{"type":"string"},"layout":{"type":"string"},"presentation":{"type":"string"}},"required":["path"]}"""),
+                .. ArtifactToolSchemas.All
+            ]
+            : [
+                new("update_plan", "Create or update structured Work task steps.",
+                    """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string"},"targetPath":{"type":"string"},"status":{"type":"string"}},"required":["title"]}}},"required":["steps"]}"""),
+                new("delegate_subagent", "Delegate a focused sub-objective to a child subagent.",
+                    """{"type":"object","properties":{"roleName":{"type":"string"},"objective":{"type":"string"},"model":{"type":"string"}},"required":["objective"]}"""),
+                .. ArtifactToolSchemas.All
+            ];
 
     private static string BuildArtifactStepTitle(string toolName, JsonElement root, string? scopedRelPath)
     {

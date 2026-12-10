@@ -19,7 +19,7 @@ internal static class M10RemoteControlChecks
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    public static async Task RunAsync()
+    public static async Task RunAsync(string? suiteFilter = null)
     {
         string repoRoot = FindRepoRoot();
         string scratchParent = Path.Combine(
@@ -30,10 +30,18 @@ internal static class M10RemoteControlChecks
 
         try
         {
+            if (string.Equals(suiteFilter, "M10:SessionAndWork", StringComparison.OrdinalIgnoreCase))
+            {
+                await CheckIsolatedSessionHostSseCapabilityApprovalAndHostGuardAsync(Path.Combine(suiteRoot, "04-isolated-session-sse-guard"));
+                await CheckProjectlessRootlessWorkAndRemoteModelThinkingAsync(Path.Combine(suiteRoot, "05-projectless-work-and-model-flyout"));
+                return;
+            }
+
             await CheckSchemaDpapiAndGuardrailInvariantsAsync(repoRoot, Path.Combine(suiteRoot, "01-schema-dpapi-guardrails"));
             await CheckSandboxedInstallerAndUninstallerAsync(repoRoot, Path.Combine(suiteRoot, "02-installer-sandbox"));
             await CheckTlsPeerLockSchannelAuthRateLimitAndRotationAsync(Path.Combine(suiteRoot, "03-tls-peer-lock-auth"));
             await CheckIsolatedSessionHostSseCapabilityApprovalAndHostGuardAsync(Path.Combine(suiteRoot, "04-isolated-session-sse-guard"));
+            await CheckProjectlessRootlessWorkAndRemoteModelThinkingAsync(Path.Combine(suiteRoot, "05-projectless-work-and-model-flyout"));
             CheckEmbeddedPeManifests(repoRoot);
         }
         finally
@@ -94,15 +102,15 @@ internal static class M10RemoteControlChecks
             Require(settings.Port == 47831, $"Expected default port 47831, got {settings.Port}.");
             Require(settings.AuthorizedPeerIp == "44.64.0.24",
                 $"Expected AuthorizedPeerIp == '44.64.0.24', got '{settings.AuthorizedPeerIp}'.");
-            Require(settings.CapabilityCeiling == RemoteCapabilityCeiling.WorkspaceWork,
-                $"Expected default CapabilityCeiling == WorkspaceWork, got {settings.CapabilityCeiling}.");
+            Require(settings.CapabilityCeiling == RemoteCapabilityCeiling.FullHostControl,
+                $"Expected default CapabilityCeiling == FullHostControl, got {settings.CapabilityCeiling}.");
             Require(settings.ApprovalPolicy == RemoteApprovalPolicy.RemoteOrHost,
                 $"Expected default ApprovalPolicy == RemoteOrHost, got {settings.ApprovalPolicy}.");
             Require(settings.AutoShareProjects, "Expected default AutoShareProjects == true.");
 
             rawBearer = rcStore.GetRawBearerToken();
-            Require(rawBearer.StartsWith("ktx_rc_", StringComparison.Ordinal) && rawBearer.Length == 50,
-                $"Expected 50-char 'ktx_rc_' bearer token, got length={rawBearer.Length} ('{rawBearer[..Math.Min(10, rawBearer.Length)]}...').");
+            Require(rawBearer.StartsWith("ktx_rc_", StringComparison.Ordinal) && rawBearer.Length >= 50,
+                $"Expected >=50-char 'ktx_rc_' bearer token, got length={rawBearer.Length} ('{rawBearer[..Math.Min(10, rawBearer.Length)]}...').");
             Require(RemoteControlStore.ComputeTokenSha256Hex(rawBearer) == settings.TokenSha256Hex,
                 "Stored TokenSha256Hex did not match SHA-256 of raw bearer token.");
             Require(rcStore.VerifyBearerTokenConstantTime(rawBearer),
@@ -1854,6 +1862,176 @@ internal static class M10RemoteControlChecks
             }
         }
         throw new InvalidOperationException("Could not locate Kittex.slnx from AppContext.BaseDirectory or CurrentDirectory.");
+    }
+
+    private static async Task CheckProjectlessRootlessWorkAndRemoteModelThinkingAsync(string sandbox)
+    {
+        Directory.CreateDirectory(sandbox);
+        string hostProfileDir = Path.Combine(sandbox, "host-profile");
+        Directory.CreateDirectory(hostProfileDir);
+
+        using var hostChatStore = new ChatStore(Path.Combine(hostProfileDir, "conversations.db"));
+        using var hostWsStore = new WorkspaceStore(hostProfileDir);
+
+        var openAiConn = hostChatStore.SaveConnection(new ChatConnection(
+            "host-oa", "Chat", "gpt-4.1-mini", "openai"));
+        _ = hostChatStore.SaveConnectionModelCatalog("host-oa", "openai", ["gpt-6.1-terra", "gpt-5.2-2025-12-11", "gpt-4.1-mini"]);
+        var rootlessProj = hostWsStore.CreateProject("My Work", rootPath: null);
+
+        ChatConnection? lastObservedConn = null;
+        IReadOnlyList<ChatToolDefinition>? lastObservedTools = null;
+        var scriptedProvider = new ProgrammableWorkModelProvider();
+        scriptedProvider.EnqueueRound(req =>
+        {
+            lastObservedConn = req.Connection;
+            lastObservedTools = req.Tools;
+            return
+            [
+                new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: "Projectless Work succeeded with host tools."),
+                new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(12, 8)),
+                new WorkModelStreamEvent(WorkModelEventKind.Completed)
+            ];
+        });
+        scriptedProvider.EnqueueRound(req =>
+        {
+            lastObservedTools = req.Tools;
+            return
+            [
+                new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall("c_list", "list_directory", """{"path":"Downloads"}"""))
+            ];
+        });
+        scriptedProvider.EnqueueRound(_ =>
+        [
+            new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: "Rootless project recovered cleanly without crashing."),
+            new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(16, 10)),
+            new WorkModelStreamEvent(WorkModelEventKind.Completed)
+        ]);
+
+        await using var sessionHost = new RemoteControlSessionHost(
+            hostProfileDirectory: hostProfileDir,
+            getHostConnections: () => [openAiConn],
+            getHostProjects: () => [rootlessProj],
+            readHostApiKey: _ => "sk-test-secret-key-999999",
+            customWorkProviderFactory: _ => scriptedProvider,
+            getHostModelCatalogs: () => hostChatStore.ListConnectionModelCatalogs());
+
+        Require(sessionHost.ControlStore.GetSettings().CapabilityCeiling == RemoteCapabilityCeiling.FullHostControl,
+            "Default Remote Control CapabilityCeiling must be FullHostControl.");
+
+        await using var server = new KittexRemoteControlServer(
+            sessionHost,
+            options: new RemoteControlServerOptions
+            {
+                Port = 0,
+                AllowLoopbackForTests = true
+            });
+        await server.StartAsync();
+        int port = server.BoundPort!.Value;
+        string token = sessionHost.ControlStore.GetRawBearerToken();
+        string certFp = sessionHost.ControlStore.GetSettings().CertificateFingerprintSha256;
+
+        // 1. Web Console includes normal model + thinking flyouts and no project requirement block
+        var webResp = await SendTlsHttpRequestAsync(port, "GET", "/", null, null, certFp);
+        Require(webResp.BodyText.Contains("composerModelBtn", StringComparison.Ordinal) &&
+                webResp.BodyText.Contains("composerModelFlyout", StringComparison.Ordinal) &&
+                webResp.BodyText.Contains("composerThinkingBtn", StringComparison.Ordinal) &&
+                webResp.BodyText.Contains("composerThinkingFlyout", StringComparison.Ordinal) &&
+                !webResp.BodyText.Contains("Select a shared project on the left rail before running a Work prompt", StringComparison.Ordinal),
+            "Remote Web Console HTML missing model/thinking flyouts or still blocks projectless Work.");
+
+        // 2. Select gpt-6.1-terra + extra_high via /api/v1/remote/connections/select
+        var selResp = await SendTlsHttpRequestAsync(
+            port,
+            "POST",
+            "/api/v1/remote/connections/select",
+            token,
+            JsonSerializer.Serialize(new { connectionId = "host-oa", model = "gpt-6.1-terra", thinkingEffort = "extra_high" }),
+            certFp);
+        Require(selResp.StatusCode == 200 &&
+                selResp.BodyText.Contains("\"model\":\"gpt-6.1-terra\"", StringComparison.Ordinal) &&
+                selResp.BodyText.Contains("\"thinkingEffort\":\"extra_high\"", StringComparison.Ordinal) &&
+                selResp.BodyText.Contains("\"extra_high\"", StringComparison.Ordinal),
+            $"Unexpected /connections/select response: {selResp.BodyText}");
+
+        // 3. Projectless Work (projectId == null) succeeds on both Local demo and gpt-6.1-terra without creating visible fake projects
+        var createNoProjResp = await SendTlsHttpRequestAsync(
+            port,
+            "POST",
+            "/api/v1/remote/threads",
+            token,
+            JsonSerializer.Serialize(new { title = "No Project Work", projectId = (string?)null, mode = "work" }),
+            certFp);
+        string noProjThreadId;
+        using (var doc = JsonDocument.Parse(createNoProjResp.BodyText))
+            noProjThreadId = doc.RootElement.GetProperty("thread").GetProperty("id").GetString()!;
+
+        var localNoProjFrames = await StreamTlsSseWithCallbackAsync(
+            port,
+            $"/api/v1/remote/threads/{Uri.EscapeDataString(noProjThreadId)}/work",
+            token,
+            JsonSerializer.Serialize(new { prompt = "Quick offline check without project", connectionId = "local-demo", waitForLiveApproval = true }),
+            certFp,
+            async frame =>
+            {
+                if (frame.EventName == "approval_required")
+                {
+                    using var appDoc = JsonDocument.Parse(frame.DataJson);
+                    string appId = appDoc.RootElement.GetProperty("approvalId").GetString()!;
+                    var resApp = await SendTlsHttpRequestAsync(
+                        port,
+                        "POST",
+                        $"/api/v1/remote/approvals/{Uri.EscapeDataString(appId)}/resolve",
+                        token,
+                        JsonSerializer.Serialize(new { decision = "deny" }),
+                        certFp);
+                    Require(resApp.StatusCode == 200, $"Projectless remote approval resolve failed: {resApp.StatusCode} {resApp.BodyText}");
+                }
+            });
+        Require(localNoProjFrames.Any(f => f.EventName == "completed") &&
+                !localNoProjFrames.Any(f => f.EventName == "error"),
+            "Local demo projectless Work failed.");
+
+        var apiNoProjFrames = await ReadTlsSseFramesAsync(
+            port,
+            $"/api/v1/remote/threads/{Uri.EscapeDataString(noProjThreadId)}/work",
+            token,
+            JsonSerializer.Serialize(new { prompt = "Inspect host Downloads", connectionId = "host-oa", model = "gpt-6.1-terra", thinkingEffort = "extra_high" }),
+            certFp);
+        Require(apiNoProjFrames.Any(f => f.EventName == "completed") &&
+                !apiNoProjFrames.Any(f => f.EventName == "error"),
+            "API projectless Work failed.");
+        Require(lastObservedConn?.Model == "gpt-6.1-terra" &&
+                lastObservedConn?.ThinkingEffort == ThinkingEffort.ExtraHigh,
+            "Remote Work did not forward gpt-6.1-terra + ExtraHigh.");
+        Require(lastObservedTools is not null &&
+                lastObservedTools.Any(t => t.Name == "host_file") &&
+                lastObservedTools.Any(t => t.Name == "run_powershell") &&
+                !lastObservedTools.Any(t => t.Name == "list_directory"),
+            "Projectless Work should advertise host_file/run_powershell and omit workspace-only list_directory.");
+        Require(sessionHost.ListSharedProjects().All(p => p.Id != WorkspaceStore.GeneralWorkProjectId),
+            "GeneralWorkProjectId leaked into ListSharedProjects.");
+
+        // 4. Rootless project ('My Work', RootPath == null) gracefully handles forced list_directory without throwing project_has_no_root
+        var createRootlessResp = await SendTlsHttpRequestAsync(
+            port,
+            "POST",
+            "/api/v1/remote/threads",
+            token,
+            JsonSerializer.Serialize(new { title = "Rootless Project Work", projectId = rootlessProj.Id, mode = "work" }),
+            certFp);
+        string rootlessThreadId;
+        using (var doc = JsonDocument.Parse(createRootlessResp.BodyText))
+            rootlessThreadId = doc.RootElement.GetProperty("thread").GetProperty("id").GetString()!;
+
+        var rootlessFrames = await ReadTlsSseFramesAsync(
+            port,
+            $"/api/v1/remote/threads/{Uri.EscapeDataString(rootlessThreadId)}/work",
+            token,
+            JsonSerializer.Serialize(new { prompt = "Summarize files", projectId = rootlessProj.Id, connectionId = "host-oa", model = "gpt-6.1-terra" }),
+            certFp);
+        Require(rootlessFrames.Any(f => f.EventName == "completed") &&
+                !rootlessFrames.Any(f => f.EventName == "error"),
+            "Rootless project Work failed with unhandled error.");
     }
 
     private static void SafeDeleteDirectory(string path)

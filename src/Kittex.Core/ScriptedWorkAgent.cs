@@ -92,9 +92,15 @@ public sealed class ScriptedWorkAgent
 
         if (string.IsNullOrWhiteSpace(project.RootPath))
         {
-            throw new WorkspaceValidationException(
-                "invalid_argument",
-                $"Project '{project.Id}' must have a workspace root path configured to run Work tasks.");
+            return ExecuteRootlessGeneralWorkFlow(
+                project: project,
+                task: task,
+                threadId: threadId,
+                effectivePrompt: effectivePrompt,
+                policy: policy,
+                rootAgentRun: rootAgentRun,
+                turnId: turnId,
+                onProgress: onProgress);
         }
 
         string canonicalRoot = ScopedFileExplorer.ValidateAndCanonicalizeRoot(project.RootPath);
@@ -2506,6 +2512,74 @@ public sealed class ScriptedWorkAgent
         }
 
         return "Write-Output 'KITTEX_M8_POWERSHELL_OK'";
+    }
+
+    private (string AssistantText, TokenUsage Usage, bool PausedForApproval) ExecuteRootlessGeneralWorkFlow(
+        WorkspaceProject project,
+        WorkTask task,
+        string threadId,
+        string effectivePrompt,
+        WorkExecutionPolicy policy,
+        WorkAgentRunRecord rootAgentRun,
+        string? turnId,
+        Action<WorkLiveStreamUpdate>? onProgress)
+    {
+        string scopeDesc = WorkspaceStore.IsGeneralWorkProject(project.Id)
+            ? "general Work session (no project selected)"
+            : $"project '{project.Name}' (no workspace folder configured)";
+        string thinkingLine = $"Evaluating Work objective in {scopeDesc} under policy '{WorkAgentFormatters.FormatExecutionPolicy(policy)}'.";
+
+        var reasoningSb = new StringBuilder(rootAgentRun.ReasoningTrace);
+        AppendLine(reasoningSb, thinkingLine);
+
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var thinkingAct = _store.UpsertWorkActivityItem(new WorkActivityItemRecord(
+            Id: $"act_think_{task.Id}",
+            ProjectId: project.Id,
+            TaskId: task.Id,
+            ThreadId: threadId,
+            TurnId: turnId,
+            AgentRunId: rootAgentRun.Id,
+            SequenceOrder: 0,
+            Kind: WorkActivityKind.Thinking,
+            Title: "Thought for 1s",
+            Summary: Truncate(thinkingLine, 96),
+            BodyText: reasoningSb.ToString(),
+            TargetPath: null,
+            LinesAdded: 0,
+            LinesRemoved: 0,
+            Status: "completed",
+            IsCollapsedByDefault: true,
+            StagedChangeId: null,
+            CommandRunId: null,
+            ApprovalId: null,
+            CreatedUtc: 0,
+            UpdatedUtc: now));
+        onProgress?.Invoke(new WorkLiveStreamUpdate(project.Id, task.Id, threadId, rootAgentRun.Id, "thinking", Activity: thinkingAct));
+
+        if (task.Steps.Count == 0)
+        {
+            var (noteStep, _) = _store.AddWorkStep(task.Id, new WorkStepDraft(
+                Title: "Analyze objective and prepare Work response",
+                Kind: WorkStepKind.Note,
+                TargetPath: null,
+                Description: Truncate(effectivePrompt, 120)));
+            _ = _store.MarkStepNoteCompleted(noteStep.Id);
+            task = _store.RequireWorkTask(task.Id);
+        }
+
+        _ = _store.UpsertWorkAgentRun(rootAgentRun with
+        {
+            ReasoningTrace = reasoningSb.ToString(),
+            ToolOutputSummary = $"[note] Completed offline demo Work turn in {scopeDesc}.",
+            InputTokens = 24,
+            OutputTokens = 36,
+            TotalTokens = 60,
+            UpdatedUtc = now
+        });
+
+        string reply = $"Offline scripted demo completed Work objective in {scopeDesc}: \"{Truncate(effectivePrompt, 160)}\". Select an API or Codex model in the composer picker to run live multi-step tool and host execution.";
+        return (reply, new TokenUsage(24, 36), false);
     }
 
     private static string? TryGetStringProp(JsonElement obj, string name) =>

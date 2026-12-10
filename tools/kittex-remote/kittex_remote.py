@@ -1098,8 +1098,6 @@ def cmd_work(args: argparse.Namespace) -> int:
     prompt_text = " ".join(args.prompt).strip()
     if not prompt_text:
         raise ConfigurationError("Work prompt must not be empty.")
-    if not args.project:
-        raise ConfigurationError("--project <id> is required for 'kittex-remote work'.")
 
     thread_id = args.thread
     if not thread_id:
@@ -1497,10 +1495,6 @@ def cmd_repl(args: argparse.Namespace) -> int:
                 sys.stderr.write(f"Error: {err}\n")
             continue
 
-        if active_mode == "work" and not active_project:
-            print("Work mode requires a shared project. Select one via '/project <id>'.")
-            continue
-
         try:
             if not active_thread_id:
                 created = client.create_thread(
@@ -1639,7 +1633,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Stream an agentic Work run over SSE with live approval handling.",
     )
     p_work.add_argument("prompt", nargs="+", help="Work prompt text to execute.")
-    p_work.add_argument("--project", required=True, help="Shared project ID to run Work against.")
+    p_work.add_argument("--project", default=None, help="Optional shared project ID to run Work against.")
     p_work.add_argument("--thread", default=None, help="Existing remote thread ID (creates one if omitted).")
     p_work.add_argument("--title", default=None, help="Optional title when creating a new remote thread.")
     p_work.add_argument("--task", default=None, help="Optional existing Work task ID.")

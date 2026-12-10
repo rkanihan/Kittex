@@ -1629,6 +1629,7 @@ public partial class MainWindow
                 {
                     DisplayName = enteredName,
                     Model = modelId,
+                    Provider = prov,
                     WorkspaceId = workspaceId,
                     AccessKind = SelectedAccessKind(),
                     BillingKind = SelectedBillingKind(),
@@ -1636,7 +1637,8 @@ public partial class MainWindow
                     EndpointBaseUrl = rawEndpoint,
                     LifecycleState = SelectedLifecycle(),
                     Capabilities = probedCapabilities,
-                    AccountTier = accountTier
+                    AccountTier = accountTier,
+                    ThinkingEffort = ProviderModelCatalog.NormalizeThinkingEffort(prov, modelId, current.ThinkingEffort)
                 };
                 if (current.WorkspaceId != workspaceId)
                     _validatedModels.Remove(current.Id);

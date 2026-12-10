@@ -3,11 +3,11 @@
         x:Class="Kittex.Installer.InstallerWindow"
         Title="Kittex Setup"
         Icon="/Assets/Kittex.ico"
-        Width="520"
-        Height="250"
+        Width="540"
+        Height="290"
         MinWidth="460"
-        MinHeight="230"
-        CanResize="False"
+        MinHeight="240"
+        CanResize="True"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Paper}"
         Foreground="{DynamicResource Ink}">
@@ -52,7 +52,10 @@
     </Border>
 
     <!-- Single-Screen Body -->
-    <Panel Grid.Row="1" Margin="24,20">
+    <ScrollViewer Grid.Row="1"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+      <Panel Margin="24,20">
       <!-- Install View -->
       <StackPanel x:Name="InstallPanel" Spacing="12" VerticalAlignment="Center">
         <StackPanel x:Name="InstallLocationSection" Spacing="8">
@@ -114,7 +117,8 @@
                                TextWrapping="Wrap" />
         </StackPanel>
       </StackPanel>
-    </Panel>
+      </Panel>
+    </ScrollViewer>
 
     <!-- Footer -->
     <Border Grid.Row="2"

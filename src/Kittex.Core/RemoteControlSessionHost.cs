@@ -29,6 +29,7 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
     private readonly bool _ownsControlStore;
     private readonly IConnectorSecretStore? _secretStore;
     private readonly Func<IReadOnlyList<ChatConnection>>? _getHostConnections;
+    private readonly Func<IReadOnlyDictionary<string, ConnectionModelCatalogRecord>>? _getHostModelCatalogs;
     private readonly Func<IReadOnlyList<WorkspaceProject>>? _getHostProjects;
     private readonly Func<string, string?> _readHostApiKey;
     private readonly HttpClient _httpClient;
@@ -69,7 +70,8 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
         Func<IReadOnlyList<McpServerRecord>>? getHostMcpServers = null,
         Func<string, IReadOnlyList<ProjectMcpBindingRecord>>? getHostProjectMcpBindings = null,
         Func<IReadOnlyList<PluginRegistrationRecord>>? getHostPlugins = null,
-        Func<string, IReadOnlyList<ProjectPluginBindingRecord>>? getHostProjectPluginBindings = null)
+        Func<string, IReadOnlyList<ProjectPluginBindingRecord>>? getHostProjectPluginBindings = null,
+        Func<IReadOnlyDictionary<string, ConnectionModelCatalogRecord>>? getHostModelCatalogs = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostProfileDirectory);
 
@@ -121,6 +123,7 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
         _getHostProjectMcpBindings = getHostProjectMcpBindings;
         _getHostPlugins = getHostPlugins;
         _getHostProjectPluginBindings = getHostProjectPluginBindings;
+        _getHostModelCatalogs = getHostModelCatalogs;
     }
 
     public string HostProfileDirectory => _hostProfileDirectory;
@@ -153,20 +156,120 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
         EnsureIsolatedStores();
 
         var synced = SyncAndCollectHostConnections();
+        var hostCatalogs = TryReadHostModelCatalogs();
+        var remoteCatalogs = _remoteChatStore!.ListConnectionModelCatalogs();
+
         var results = new List<RemoteConnectionSummaryDto>(synced.Count);
         foreach (var conn in synced)
         {
-            results.Add(new RemoteConnectionSummaryDto(
-                Id: conn.Id,
-                DisplayName: conn.DisplayName,
-                Provider: conn.Provider,
-                Model: conn.Model,
-                ThinkingEffort: ThinkingEffortFormatters.FormatWireValue(conn.ThinkingEffort),
-                AccessKind: FormatAccessKindWire(conn.AccessKind),
-                IsReady: IsConnectionReadyForRemoteExecution(conn)));
+            results.Add(BuildConnectionSummaryDto(conn, hostCatalogs, remoteCatalogs));
         }
 
         return results;
+    }
+
+    public RemoteConnectionSummaryDto UpdateRemoteConnectionSelection(
+        string connectionId,
+        string? model,
+        string? thinkingEffort)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (string.IsNullOrWhiteSpace(connectionId))
+            throw new WorkspaceValidationException("invalid_argument", "Connection ID is required.");
+
+        EnsureIsolatedStores();
+        var synced = SyncAndCollectHostConnections();
+        string targetId = connectionId.Trim();
+        var found = synced.FirstOrDefault(c => string.Equals(c.Id, targetId, StringComparison.Ordinal))
+            ?? throw new WorkspaceNotFoundException("connection_not_found", $"Connection '{targetId}' was not found.");
+
+        if (string.Equals(found.Provider, "local", StringComparison.OrdinalIgnoreCase))
+        {
+            string localModel = string.IsNullOrWhiteSpace(model) ? "Scripted" : model.Trim();
+            var updatedLocal = found with { Model = localModel, ThinkingEffort = ThinkingEffort.Default };
+            return BuildConnectionSummaryDto(updatedLocal, TryReadHostModelCatalogs(), _remoteChatStore!.ListConnectionModelCatalogs());
+        }
+
+        string nextModel = !string.IsNullOrWhiteSpace(model) ? model.Trim() : found.Model;
+        if (nextModel.Any(static c => !char.IsAsciiLetterOrDigit(c) && !".:_-/".Contains(c)))
+        {
+            throw new WorkspaceValidationException("invalid_argument", "Enter a valid model ID without spaces.");
+        }
+
+        ThinkingEffort requestedEffort = found.ThinkingEffort;
+        if (!string.IsNullOrWhiteSpace(thinkingEffort))
+        {
+            if (!ThinkingEffortFormatters.TryParseWireValue(thinkingEffort, out var parsedEffort))
+                throw new WorkspaceValidationException("invalid_argument", $"Unsupported thinking effort '{thinkingEffort}'.");
+            requestedEffort = parsedEffort;
+        }
+
+        var normalizedEffort = ProviderModelCatalog.NormalizeThinkingEffort(found.Provider, nextModel, requestedEffort);
+        if (!string.IsNullOrWhiteSpace(nextModel))
+        {
+            var existingCat = _remoteChatStore!.GetConnectionModelCatalog(found.Id)?.Models ?? [];
+            if (!existingCat.Contains(nextModel, StringComparer.Ordinal))
+            {
+                var nextCat = new[] { nextModel }.Concat(existingCat).Distinct(StringComparer.Ordinal).ToArray();
+                _ = _remoteChatStore.SaveConnectionModelCatalog(found.Id, found.Provider, nextCat);
+            }
+        }
+
+        var persisted = _remoteChatStore!.UpdateConnectionModelAndThinking(found.Id, nextModel, normalizedEffort);
+        return BuildConnectionSummaryDto(persisted, TryReadHostModelCatalogs(), _remoteChatStore.ListConnectionModelCatalogs());
+    }
+
+    public async Task<RemoteConnectionSummaryDto> RefreshRemoteConnectionCatalogAsync(
+        string connectionId,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (string.IsNullOrWhiteSpace(connectionId))
+            throw new WorkspaceValidationException("invalid_argument", "Connection ID is required.");
+
+        EnsureIsolatedStores();
+        var synced = SyncAndCollectHostConnections();
+        string targetId = connectionId.Trim();
+        var conn = synced.FirstOrDefault(c => string.Equals(c.Id, targetId, StringComparison.Ordinal))
+            ?? throw new WorkspaceNotFoundException("connection_not_found", $"Connection '{targetId}' was not found.");
+
+        if (conn.Provider is not ("local" or "claude-code" or "codex") &&
+            conn.AccessKind != ConnectionAccessKind.ExternalHandoff)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+
+            IReadOnlyList<string> discovered;
+            if (conn.Provider == "compatible")
+            {
+                string? optionalKey = ResolveHostApiKey(conn.Id);
+                var compat = new OpenAiCompatibleChatProvider(_httpClient, () => optionalKey);
+                var probe = await compat.ProbeEndpointAsync(conn, timeout.Token, probeCapabilitiesEndpoint: true).ConfigureAwait(false);
+                conn = _remoteChatStore!.UpdateConnectionCapabilities(conn.Id, probe.Capabilities);
+                discovered = probe.Models;
+            }
+            else
+            {
+                string? apiKey = ResolveHostApiKey(conn.Id);
+                string? normOrigin = !string.IsNullOrWhiteSpace(conn.EndpointOrigin)
+                    ? conn.EndpointOrigin
+                    : (!string.IsNullOrWhiteSpace(conn.EndpointBaseUrl)
+                        ? OriginCredentialGuard.NormalizeOrigin(conn.EndpointBaseUrl)
+                        : null);
+                discovered = await ProviderModelCatalog.ListAsync(
+                    _httpClient,
+                    conn.Provider,
+                    apiKey,
+                    timeout.Token,
+                    conn.WorkspaceId,
+                    conn.EndpointBaseUrl,
+                    normOrigin).ConfigureAwait(false);
+            }
+
+            _ = _remoteChatStore!.SaveConnectionModelCatalog(conn.Id, conn.Provider, discovered);
+        }
+
+        return BuildConnectionSummaryDto(conn, TryReadHostModelCatalogs(), _remoteChatStore!.ListConnectionModelCatalogs());
     }
 
     public IReadOnlyList<RemoteProjectSummaryDto> ListSharedProjects()
@@ -299,6 +402,17 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
             try
             {
                 activities = _remoteWorkspaceStore.ListWorkActivityItems(summary.ProjectId!, threadId: trimmedId);
+            }
+            catch
+            {
+                activities = [];
+            }
+        }
+        else if (_remoteWorkspaceStore!.GetProject(WorkspaceStore.GeneralWorkProjectId) is not null)
+        {
+            try
+            {
+                activities = _remoteWorkspaceStore.ListWorkActivityItems(WorkspaceStore.GeneralWorkProjectId, threadId: trimmedId);
             }
             catch
             {
@@ -651,15 +765,18 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
             ? request.ProjectId.Trim()
             : binding?.ProjectId;
 
-        if (string.IsNullOrWhiteSpace(effectiveProjectId))
+        WorkspaceProject project;
+        if (string.IsNullOrWhiteSpace(effectiveProjectId) || WorkspaceStore.IsGeneralWorkProject(effectiveProjectId))
         {
-            throw new WorkspaceValidationException("invalid_argument", "Project ID is required for remote Work execution.");
+            project = _remoteWorkspaceStore.EnsureGeneralWorkScopeProject();
         }
-
-        var project = RequireSharedProject(effectiveProjectId);
-        if (!string.Equals(binding?.ProjectId, project.Id, StringComparison.Ordinal))
+        else
         {
-            _ = _remoteWorkspaceStore.BindThread(trimmedThreadId, project.Id, isPrivate: false);
+            project = RequireSharedProject(effectiveProjectId);
+            if (!string.Equals(binding?.ProjectId, project.Id, StringComparison.Ordinal))
+            {
+                _ = _remoteWorkspaceStore.BindThread(trimmedThreadId, project.Id, isPrivate: false);
+            }
         }
 
         bool isResume = request.Resume || (request.ApprovePlan && string.IsNullOrWhiteSpace(request.Prompt));
@@ -707,7 +824,7 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
             new ThreadModeStateUpdate(
                 ThreadId: prepared.ThreadId,
                 ActiveMode: WorkSurfaceMode.Work,
-                ProjectId: prepared.ProjectId),
+                ProjectId: WorkspaceStore.IsGeneralWorkProject(prepared.ProjectId) ? null : prepared.ProjectId),
             _remoteChatStore,
             requireKnownThread: false);
 
@@ -1027,10 +1144,20 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
 
         var wsStore = _remoteWorkspaceStore!;
         var pending = new List<WorkApprovalRecord>();
-        foreach (var proj in wsStore.ListProjects())
+        var projectsToScan = new List<WorkspaceProject>(wsStore.ListProjects());
+        if (wsStore.GetProject(WorkspaceStore.GeneralWorkProjectId) is { } generalProj)
         {
-            if (sharedProjectIds is not null && !sharedProjectIds.Contains(proj.Id))
+            projectsToScan.Add(generalProj);
+        }
+
+        foreach (var proj in projectsToScan)
+        {
+            if (sharedProjectIds is not null &&
+                !WorkspaceStore.IsGeneralWorkProject(proj.Id) &&
+                !sharedProjectIds.Contains(proj.Id))
+            {
                 continue;
+            }
 
             foreach (var task in wsStore.ListWorkTasks(proj.Id))
             {
@@ -1095,12 +1222,14 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
 
         if (!fromHost)
         {
-            if (!string.IsNullOrWhiteSpace(existing.ProjectId))
+            if (!string.IsNullOrWhiteSpace(existing.ProjectId) &&
+                !WorkspaceStore.IsGeneralWorkProject(existing.ProjectId))
             {
                 _ = RequireSharedProject(existing.ProjectId);
             }
 
             if (!string.IsNullOrWhiteSpace(effectiveProjectId) &&
+                !WorkspaceStore.IsGeneralWorkProject(effectiveProjectId) &&
                 !string.Equals(effectiveProjectId, existing.ProjectId, StringComparison.Ordinal))
             {
                 _ = RequireSharedProject(effectiveProjectId);
@@ -1188,7 +1317,11 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
         }
         else
         {
-            foreach (var proj in wsStore.ListProjects())
+            var projectsToScan = new List<WorkspaceProject>(wsStore.ListProjects());
+            if (wsStore.GetProject(WorkspaceStore.GeneralWorkProjectId) is { } generalProj)
+                projectsToScan.Add(generalProj);
+
+            foreach (var proj in projectsToScan)
             {
                 foreach (var t in wsStore.ListWorkTasks(proj.Id, trimmedId))
                 {
@@ -1272,7 +1405,8 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
                 checkProjectId = _remoteWorkspaceStore.GetThreadBinding(artifact.ThreadId!)?.ProjectId;
             }
 
-            if (!string.IsNullOrWhiteSpace(checkProjectId))
+            if (!string.IsNullOrWhiteSpace(checkProjectId) &&
+                !WorkspaceStore.IsGeneralWorkProject(checkProjectId!))
             {
                 _ = RequireSharedProject(checkProjectId!);
             }
@@ -1485,18 +1619,30 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
             if (!seen.Add(conn.Id))
                 continue;
 
-            if (conn.Provider is "openai" or "anthropic" or "gemini" or "deepseek" or "grok" or "compatible" or "codex" or "claude-code")
+            var existingRemote = chatStore.GetConnection(conn.Id);
+            string effectiveModel = existingRemote is { Model.Length: > 0 } ? existingRemote.Model : conn.Model;
+            ThinkingEffort effectiveEffort = existingRemote is not null
+                ? ProviderModelCatalog.NormalizeThinkingEffort(conn.Provider, effectiveModel, existingRemote.ThinkingEffort)
+                : conn.ThinkingEffort;
+
+            var effectiveConn = conn with
+            {
+                Model = effectiveModel,
+                ThinkingEffort = effectiveEffort
+            };
+
+            if (effectiveConn.Provider is "openai" or "anthropic" or "gemini" or "deepseek" or "grok" or "compatible" or "codex" or "claude-code")
             {
                 try
                 {
-                    _ = chatStore.SaveConnection(conn);
+                    _ = chatStore.SaveConnection(effectiveConn);
                 }
                 catch
                 {
                     try
                     {
-                        _ = chatStore.RemoveConnection(conn.Id);
-                        _ = chatStore.SaveConnection(conn);
+                        chatStore.DeleteConnection(effectiveConn.Id);
+                        _ = chatStore.SaveConnection(effectiveConn);
                     }
                     catch
                     {
@@ -1504,7 +1650,7 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
                 }
             }
 
-            list.Add(conn);
+            list.Add(effectiveConn);
         }
 
         return list;
@@ -1786,10 +1932,15 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
             : null;
 
         WorkTask? latestTask = FindLatestTaskForThread(threadId, projectId);
-        if (projectId is null && latestTask is not null)
+        if (projectId is null && latestTask is not null && !WorkspaceStore.IsGeneralWorkProject(latestTask.ProjectId))
         {
             projectId = latestTask.ProjectId;
             projectName = wsStore.GetProject(projectId)?.Name;
+        }
+        else if (WorkspaceStore.IsGeneralWorkProject(projectId))
+        {
+            projectId = null;
+            projectName = null;
         }
 
         string mode = "chat";
@@ -1877,7 +2028,11 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
         }
 
         WorkTask? latest = null;
-        foreach (var proj in wsStore.ListProjects())
+        var projectsToScan = new List<WorkspaceProject>(wsStore.ListProjects());
+        if (wsStore.GetProject(WorkspaceStore.GeneralWorkProjectId) is { } generalProj)
+            projectsToScan.Add(generalProj);
+
+        foreach (var proj in projectsToScan)
         {
             var candidate = wsStore.ListWorkTasks(proj.Id, threadId).FirstOrDefault();
             if (candidate is not null && (latest is null || candidate.UpdatedUtc > latest.UpdatedUtc))
@@ -1892,7 +2047,11 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
     private void DeleteTasksForThread(string threadId)
     {
         var wsStore = _remoteWorkspaceStore!;
-        foreach (var proj in wsStore.ListProjects())
+        var projectsToScan = new List<WorkspaceProject>(wsStore.ListProjects());
+        if (wsStore.GetProject(WorkspaceStore.GeneralWorkProjectId) is { } generalProj)
+            projectsToScan.Add(generalProj);
+
+        foreach (var proj in projectsToScan)
         {
             foreach (var task in wsStore.ListWorkTasks(proj.Id, threadId))
             {
@@ -1955,6 +2114,113 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
         requiresHostApproval,
         createdUtcMs = app.CreatedUtc
     };
+
+    private IReadOnlyDictionary<string, ConnectionModelCatalogRecord> TryReadHostModelCatalogs()
+    {
+        if (_getHostModelCatalogs is null)
+            return new Dictionary<string, ConnectionModelCatalogRecord>(StringComparer.Ordinal);
+
+        try
+        {
+            return _getHostModelCatalogs() ?? new Dictionary<string, ConnectionModelCatalogRecord>(StringComparer.Ordinal);
+        }
+        catch
+        {
+            return new Dictionary<string, ConnectionModelCatalogRecord>(StringComparer.Ordinal);
+        }
+    }
+
+    private RemoteConnectionSummaryDto BuildConnectionSummaryDto(
+        ChatConnection conn,
+        IReadOnlyDictionary<string, ConnectionModelCatalogRecord> hostCatalogs,
+        IReadOnlyDictionary<string, ConnectionModelCatalogRecord> remoteCatalogs)
+    {
+        if (string.Equals(conn.Provider, "local", StringComparison.OrdinalIgnoreCase))
+        {
+            string[] localModels = ["Scripted", "offline-demo"];
+            var emptyMap = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+            {
+                ["Scripted"] = [],
+                ["offline-demo"] = []
+            };
+            return new RemoteConnectionSummaryDto(
+                Id: conn.Id,
+                DisplayName: conn.DisplayName,
+                Provider: conn.Provider,
+                Model: string.IsNullOrWhiteSpace(conn.Model) ? "Scripted" : conn.Model,
+                ThinkingEffort: "default",
+                AccessKind: FormatAccessKindWire(conn.AccessKind),
+                IsReady: true,
+                AccountLabel: conn.DisplayName,
+                DestinationLabel: null,
+                AvailableModels: localModels,
+                SupportedThinkingEfforts: [],
+                ModelThinkingEfforts: emptyMap);
+        }
+
+        remoteCatalogs.TryGetValue(conn.Id, out var remoteCat);
+        hostCatalogs.TryGetValue(conn.Id, out var hostCat);
+
+        IReadOnlyList<string>? discovered = null;
+        if (remoteCat is { Models.Count: > 0 } && hostCat is { Models.Count: > 0 })
+        {
+            discovered = remoteCat.Models.Concat(hostCat.Models).Distinct(StringComparer.Ordinal).ToArray();
+        }
+        else if (remoteCat is { Models.Count: > 0 })
+        {
+            discovered = remoteCat.Models;
+        }
+        else if (hostCat is { Models.Count: > 0 })
+        {
+            discovered = hostCat.Models;
+        }
+
+        var availableModels = ProviderModelCatalog.MergeAvailableModels(conn, discovered);
+        var modelEfforts = new Dictionary<string, IReadOnlyList<string>>(availableModels.Count + 1, StringComparer.Ordinal);
+        foreach (string modelId in availableModels)
+        {
+            modelEfforts[modelId] = ProviderModelCatalog.GetSupportedThinkingEfforts(conn.Provider, modelId)
+                .Select(ThinkingEffortFormatters.FormatWireValue)
+                .ToArray();
+        }
+
+        var currentSupported = ProviderModelCatalog.GetSupportedThinkingEfforts(conn.Provider, conn.Model)
+            .Select(ThinkingEffortFormatters.FormatWireValue)
+            .ToArray();
+        var normalizedEffort = ProviderModelCatalog.NormalizeThinkingEffort(conn.Provider, conn.Model, conn.ThinkingEffort);
+
+        string providerLabel = conn.Provider switch
+        {
+            "openai" => "OpenAI API",
+            "anthropic" => "Anthropic API",
+            "gemini" => "Gemini API",
+            "deepseek" => "DeepSeek API",
+            "grok" => "xAI Grok API",
+            "compatible" => "Compatible endpoint",
+            "codex" => "OpenAI Codex",
+            "claude-code" => "Claude Code",
+            _ => "Local demo"
+        };
+        string baseAccount = string.Equals(conn.DisplayName, providerLabel, StringComparison.Ordinal)
+            ? conn.DisplayName
+            : $"{conn.DisplayName} · {providerLabel}";
+        string accountLabel = $"{baseAccount} · {ExternalClientManager.GetRouteBadge(conn.AccessKind)}";
+        string destinationLabel = DestinationSwitchInspector.FormatDataDestinationLabel(conn);
+
+        return new RemoteConnectionSummaryDto(
+            Id: conn.Id,
+            DisplayName: conn.DisplayName,
+            Provider: conn.Provider,
+            Model: conn.Model,
+            ThinkingEffort: ThinkingEffortFormatters.FormatWireValue(normalizedEffort),
+            AccessKind: FormatAccessKindWire(conn.AccessKind),
+            IsReady: IsConnectionReadyForRemoteExecution(conn),
+            AccountLabel: accountLabel,
+            DestinationLabel: destinationLabel,
+            AvailableModels: availableModels,
+            SupportedThinkingEfforts: currentSupported,
+            ModelThinkingEfforts: modelEfforts);
+    }
 
     private static string FormatAccessKindWire(ConnectionAccessKind kind) => kind switch
     {

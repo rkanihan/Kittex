@@ -328,27 +328,161 @@ public static class RemoteWebConsoleAssets
       margin-top: 8px;
     }
     .composer-bar {
-      padding: 14px 22px;
+      padding: 12px 22px 14px 22px;
       border-top: 1px solid var(--rule);
       background: var(--paper);
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
-    .composer-row {
+    .composer-shell {
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      background: var(--card);
+      padding: 10px 12px;
       display: flex;
-      gap: 10px;
-      align-items: flex-end;
+      flex-direction: column;
+      gap: 8px;
     }
     textarea#promptInput {
-      flex: 1;
-      min-height: 58px;
+      width: 100%;
+      min-height: 52px;
       max-height: 180px;
       resize: vertical;
-      padding: 10px 12px;
-      border-radius: 10px;
+      padding: 2px 2px;
+      border: none;
+      outline: none;
+      background: transparent;
+    }
+    .composer-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .composer-pills-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .flyout-anchor {
+      position: relative;
+      display: inline-flex;
+    }
+    .pill-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
       border: 1px solid var(--rule);
+      background: var(--sidebar);
+      color: var(--ink);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .pill-btn:hover { border-color: var(--rose); }
+    .pill-btn.hidden { display: none; }
+    .flyout-menu {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 0;
+      z-index: 50;
       background: var(--card);
+      border: 1px solid var(--rule);
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .flyout-menu.hidden { display: none; }
+    .model-flyout {
+      width: 360px;
+      max-width: calc(100vw - 48px);
+    }
+    .thinking-flyout {
+      min-width: 175px;
+    }
+    .flyout-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 4px 6px 4px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .flyout-header-meta {
+      font-size: 11px;
+      color: var(--secondary-ink);
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .flyout-refresh-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 11.5px;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .flyout-refresh-btn:hover { background: var(--sidebar); }
+    .flyout-scroll {
+      max-height: 300px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-right: 2px;
+    }
+    .conn-group-hdr {
+      padding: 6px 6px 2px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .conn-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--secondary-ink);
+    }
+    .conn-group-title.active { color: var(--rose); }
+    .conn-group-sub {
+      font-size: 10px;
+      color: var(--secondary-ink);
+    }
+    .flyout-opt-btn {
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .flyout-opt-btn:hover { background: var(--sidebar); }
+    .flyout-opt-btn.selected { font-weight: 600; }
+    .flyout-custom-row {
+      display: flex;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--rule);
+    }
+    .flyout-custom-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 9px;
+      font-size: 12px;
+      border-radius: 7px;
+      border: 1px solid var(--rule);
+      background: var(--sidebar);
     }
     .status-line {
       font-size: 12px;
@@ -386,13 +520,8 @@ public static class RemoteWebConsoleAssets
       </div>
 
       <div class="field-stack">
-        <label class="rail-section-label" for="projectSelect">Shared Project</label>
+        <label class="rail-section-label" for="projectSelect">Shared Project (Optional)</label>
         <select id="projectSelect"></select>
-      </div>
-
-      <div class="field-stack">
-        <label class="rail-section-label" for="connectionSelect">Host Connection</label>
-        <select id="connectionSelect"></select>
       </div>
 
       <div class="field-stack" id="workPolicyGroup">
@@ -435,11 +564,37 @@ public static class RemoteWebConsoleAssets
       <section class="stream-viewport" id="streamViewport" aria-live="polite"></section>
 
       <footer class="composer-bar">
-        <div class="composer-row">
+        <div class="composer-shell">
           <textarea id="promptInput" placeholder="Send an isolated Chat or Work prompt from 44.64.0.24…"></textarea>
-          <div class="btn-row">
-            <button type="button" class="btn btn-primary" id="sendPromptBtn">Send</button>
-            <button type="button" class="btn btn-danger" id="stopRunBtn" disabled>Stop</button>
+          <div class="composer-controls-row">
+            <div class="composer-pills-left">
+              <div class="flyout-anchor" id="modelFlyoutAnchor">
+                <button type="button" class="pill-btn" id="composerModelBtn" aria-haspopup="true">Local demo · Scripted ▾</button>
+                <div class="flyout-menu model-flyout hidden" id="composerModelFlyout" role="dialog" aria-label="Choose connection and model">
+                  <div class="flyout-header">
+                    <div class="flyout-header-meta" id="composerModelHeaderMeta">Local demo · Scripted</div>
+                    <button type="button" class="flyout-refresh-btn" id="composerRefreshModelsBtn">↻ Refresh models</button>
+                  </div>
+                  <div class="flyout-scroll" id="composerModelList"></div>
+                  <div class="flyout-custom-row">
+                    <input type="text" id="composerCustomModelInput" placeholder="Custom model ID..." autocomplete="off" />
+                    <button type="button" class="btn" id="composerUseCustomModelBtn" style="padding: 5px 10px; font-size: 12px;">Use model</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flyout-anchor" id="thinkingFlyoutAnchor">
+                <button type="button" class="pill-btn hidden" id="composerThinkingBtn" aria-haspopup="true">Thinking: Auto ▾</button>
+                <div class="flyout-menu thinking-flyout hidden" id="composerThinkingFlyout" role="menu" aria-label="Choose thinking effort">
+                  <div id="composerThinkingList" style="display: flex; flex-direction: column; gap: 2px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="sendPromptBtn">↑ Send</button>
+              <button type="button" class="btn btn-danger" id="stopRunBtn" disabled>Stop</button>
+            </div>
           </div>
         </div>
         <div class="status-line" id="streamStatusLine">Ready.</div>
@@ -460,6 +615,9 @@ public static class RemoteWebConsoleAssets
         activeTaskId: null,
         projects: [],
         connections: [],
+        selectedConnectionId: 'local-demo',
+        selectedModel: 'Scripted',
+        selectedThinkingEffort: 'default',
         streamingAbort: null
       };
 
@@ -469,8 +627,17 @@ public static class RemoteWebConsoleAssets
       const authStatusText = el('authStatusText');
       const threadList = el('threadList');
       const projectSelect = el('projectSelect');
-      const connectionSelect = el('connectionSelect');
       const policySelect = el('policySelect');
+      const composerModelBtn = el('composerModelBtn');
+      const composerModelFlyout = el('composerModelFlyout');
+      const composerModelHeaderMeta = el('composerModelHeaderMeta');
+      const composerRefreshModelsBtn = el('composerRefreshModelsBtn');
+      const composerModelList = el('composerModelList');
+      const composerCustomModelInput = el('composerCustomModelInput');
+      const composerUseCustomModelBtn = el('composerUseCustomModelBtn');
+      const composerThinkingBtn = el('composerThinkingBtn');
+      const composerThinkingFlyout = el('composerThinkingFlyout');
+      const composerThinkingList = el('composerThinkingList');
       const viewport = el('streamViewport');
       const promptInput = el('promptInput');
       const sendBtn = el('sendPromptBtn');
@@ -479,6 +646,232 @@ public static class RemoteWebConsoleAssets
       const heading = el('activeThreadHeading');
       const serverPill = el('serverSummaryPill');
       const capLine = el('capabilityStatusLine');
+
+      function formatEffortLabel(wireEffort, provider) {
+        switch (wireEffort) {
+          case 'off': return 'Off';
+          case 'low': return 'Low';
+          case 'medium': return 'Medium';
+          case 'high': return 'High';
+          case 'extra_high':
+            return (provider === 'anthropic' || provider === 'gemini') ? 'Max' : 'Extra High';
+          default:
+            return 'Auto';
+        }
+      }
+
+      function getActiveConnection() {
+        return state.connections.find(c => c.id === state.selectedConnectionId)
+          || state.connections[0]
+          || { id: 'local-demo', displayName: 'Local demo', provider: 'local', model: 'Scripted', thinkingEffort: 'default', availableModels: ['Scripted', 'offline-demo'], supportedThinkingEfforts: [], modelThinkingEfforts: {} };
+      }
+
+      function getSupportedEffortsForActive() {
+        const conn = getActiveConnection();
+        const model = state.selectedModel || conn.model || '';
+        if (conn.modelThinkingEfforts && Array.isArray(conn.modelThinkingEfforts[model])) {
+          return conn.modelThinkingEfforts[model];
+        }
+        if (model === conn.model && Array.isArray(conn.supportedThinkingEfforts)) {
+          return conn.supportedThinkingEfforts;
+        }
+        return [];
+      }
+
+      function closeAllFlyouts() {
+        composerModelFlyout.classList.add('hidden');
+        composerThinkingFlyout.classList.add('hidden');
+      }
+
+      function renderComposerModelAndThinkingPills() {
+        const active = getActiveConnection();
+        state.selectedConnectionId = active.id;
+        if (!state.selectedModel) {
+          state.selectedModel = active.model || (active.provider === 'local' ? 'Scripted' : '');
+        }
+        const modelLabel = state.selectedModel || (active.provider === 'local' ? 'Scripted' : 'Choose model');
+        composerModelBtn.textContent = active.displayName + ' · ' + modelLabel + ' ▾';
+
+        const destSuffix = active.destinationLabel ? (' · ' + active.destinationLabel) : '';
+        composerModelHeaderMeta.textContent = modelLabel + destSuffix;
+        const canRefresh = active.provider && active.provider !== 'local' && active.provider !== 'claude-code' && active.provider !== 'codex' && active.accessKind !== 'external_handoff';
+        composerRefreshModelsBtn.disabled = !canRefresh;
+        composerCustomModelInput.disabled = active.provider === 'local';
+        composerUseCustomModelBtn.disabled = active.provider === 'local';
+
+        composerModelList.replaceChildren();
+        for (const conn of state.connections) {
+          const isSelectedConn = conn.id === active.id;
+          const hdr = document.createElement('div');
+          hdr.className = 'conn-group-hdr';
+          const title = document.createElement('div');
+          title.className = 'conn-group-title' + (isSelectedConn ? ' active' : '');
+          title.textContent = conn.accountLabel || conn.displayName;
+          hdr.appendChild(title);
+          if (conn.destinationLabel) {
+            const sub = document.createElement('div');
+            sub.className = 'conn-group-sub';
+            sub.textContent = conn.destinationLabel;
+            hdr.appendChild(sub);
+          }
+          composerModelList.appendChild(hdr);
+
+          const models = Array.isArray(conn.availableModels) && conn.availableModels.length > 0
+            ? conn.availableModels
+            : (conn.model ? [conn.model] : []);
+          if (models.length === 0) {
+            const emptyBtn = document.createElement('button');
+            emptyBtn.type = 'button';
+            emptyBtn.className = 'flyout-opt-btn' + (isSelectedConn ? ' selected' : '');
+            emptyBtn.textContent = isSelectedConn ? '● Enter custom model ID below…' : 'Select connection…';
+            emptyBtn.addEventListener('click', () => {
+              closeAllFlyouts();
+              selectConnectionAndModel(conn.id, '', state.selectedThinkingEffort);
+            });
+            composerModelList.appendChild(emptyBtn);
+          } else {
+            for (const mId of models) {
+              const isCurrent = isSelectedConn && mId === state.selectedModel;
+              const optBtn = document.createElement('button');
+              optBtn.type = 'button';
+              optBtn.className = 'flyout-opt-btn' + (isCurrent ? ' selected' : '');
+              optBtn.textContent = isCurrent ? ('● ' + mId) : mId;
+              optBtn.addEventListener('click', () => {
+                closeAllFlyouts();
+                selectConnectionAndModel(conn.id, mId, state.selectedThinkingEffort);
+              });
+              composerModelList.appendChild(optBtn);
+            }
+          }
+        }
+
+        const supported = getSupportedEffortsForActive();
+        composerThinkingList.replaceChildren();
+        if (!supported || supported.length === 0) {
+          composerThinkingBtn.classList.add('hidden');
+          composerThinkingFlyout.classList.add('hidden');
+          state.selectedThinkingEffort = 'default';
+          return;
+        }
+
+        if (!supported.includes(state.selectedThinkingEffort)) {
+          if (state.selectedThinkingEffort === 'extra_high' && supported.includes('high')) {
+            state.selectedThinkingEffort = 'high';
+          } else {
+            state.selectedThinkingEffort = 'default';
+          }
+        }
+
+        composerThinkingBtn.classList.remove('hidden');
+        const activeThinkLabel = formatEffortLabel(state.selectedThinkingEffort, active.provider);
+        composerThinkingBtn.textContent = 'Thinking: ' + activeThinkLabel + ' ▾';
+
+        for (const eff of supported) {
+          const isCurEff = eff === state.selectedThinkingEffort;
+          const lbl = formatEffortLabel(eff, active.provider);
+          const effBtn = document.createElement('button');
+          effBtn.type = 'button';
+          effBtn.className = 'flyout-opt-btn' + (isCurEff ? ' selected' : '');
+          effBtn.textContent = isCurEff ? ('● ' + lbl) : lbl;
+          effBtn.addEventListener('click', () => {
+            closeAllFlyouts();
+            selectConnectionAndModel(active.id, state.selectedModel, eff);
+          });
+          composerThinkingList.appendChild(effBtn);
+        }
+      }
+
+      async function selectConnectionAndModel(connectionId, modelId, thinkingEffort) {
+        try {
+          const res = await apiJson('/api/v1/remote/connections/select', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              connectionId,
+              model: modelId || null,
+              thinkingEffort: thinkingEffort || null
+            })
+          });
+          if (Array.isArray(res.connections)) {
+            state.connections = res.connections;
+          }
+          if (res.connection) {
+            state.selectedConnectionId = res.connection.id;
+            state.selectedModel = res.connection.model || '';
+            state.selectedThinkingEffort = res.connection.thinkingEffort || 'default';
+          }
+          renderComposerModelAndThinkingPills();
+        } catch (err) {
+          statusLine.textContent = err.message;
+        }
+      }
+
+      composerModelBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        const willOpen = composerModelFlyout.classList.contains('hidden');
+        closeAllFlyouts();
+        if (willOpen) {
+          renderComposerModelAndThinkingPills();
+          composerModelFlyout.classList.remove('hidden');
+        }
+      });
+
+      composerThinkingBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        const willOpen = composerThinkingFlyout.classList.contains('hidden');
+        closeAllFlyouts();
+        if (willOpen) {
+          renderComposerModelAndThinkingPills();
+          composerThinkingFlyout.classList.remove('hidden');
+        }
+      });
+
+      composerModelFlyout.addEventListener('click', e => e.stopPropagation());
+      composerThinkingFlyout.addEventListener('click', e => e.stopPropagation());
+      document.addEventListener('click', () => closeAllFlyouts());
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeAllFlyouts();
+      });
+
+      composerRefreshModelsBtn.addEventListener('click', async () => {
+        const active = getActiveConnection();
+        if (!active || active.provider === 'local') return;
+        try {
+          statusLine.textContent = 'Refreshing models for ' + active.displayName + '…';
+          const res = await apiJson('/api/v1/remote/connections/refresh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ connectionId: active.id })
+          });
+          if (Array.isArray(res.connections)) state.connections = res.connections;
+          renderComposerModelAndThinkingPills();
+          const count = (res.connection && Array.isArray(res.connection.availableModels)) ? res.connection.availableModels.length : 0;
+          statusLine.textContent = 'Refreshed ' + count + ' model(s) for ' + active.displayName + '.';
+        } catch (err) {
+          statusLine.textContent = err.message;
+        }
+      });
+
+      async function applyCustomModelId() {
+        const entered = composerCustomModelInput.value.trim();
+        if (!entered) return;
+        const active = getActiveConnection();
+        if (!active || active.provider === 'local') {
+          statusLine.textContent = 'Select an API or endpoint connection before applying a custom model ID.';
+          return;
+        }
+        await selectConnectionAndModel(active.id, entered, state.selectedThinkingEffort);
+        composerCustomModelInput.value = '';
+        closeAllFlyouts();
+      }
+
+      composerUseCustomModelBtn.addEventListener('click', applyCustomModelId);
+      composerCustomModelInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyCustomModelId();
+        }
+      });
 
       function applyTheme(theme) {
         const clean = (theme === 'warm' || theme === 'dark') ? theme : 'light';
@@ -693,7 +1086,16 @@ public static class RemoteWebConsoleAssets
         const data = await apiJson('/api/v1/remote/threads/' + encodeURIComponent(threadId) + '/messages');
         heading.textContent = (data.thread && data.thread.title) || 'Remote Session';
         if (data.thread && data.thread.mode) setMode(data.thread.mode);
-        if (data.thread && data.thread.projectId) projectSelect.value = data.thread.projectId;
+        projectSelect.value = (data.thread && data.thread.projectId) || '';
+        if (data.thread && data.thread.connectionId) {
+          const matchedConn = state.connections.find(c => c.id === data.thread.connectionId);
+          if (matchedConn) {
+            state.selectedConnectionId = matchedConn.id;
+            state.selectedModel = data.thread.model || matchedConn.model || '';
+            state.selectedThinkingEffort = matchedConn.thinkingEffort || 'default';
+            renderComposerModelAndThinkingPills();
+          }
+        }
         state.activeTaskId = (data.task && data.task.id) || (data.thread && data.thread.latestTaskId) || null;
 
         viewport.replaceChildren();
@@ -732,13 +1134,23 @@ public static class RemoteWebConsoleAssets
           capLine.textContent = 'Capability ceiling: ' + (srv.capabilityCeiling || 'workspace_work') + ' · Approval policy: ' + (srv.approvalPolicy || 'remote_or_host');
 
           state.connections = conns.connections || [];
-          connectionSelect.replaceChildren();
-          for (const c of state.connections) {
-            const opt = document.createElement('option');
-            opt.value = c.id;
-            opt.textContent = c.displayName + ' (' + c.model + ')';
-            connectionSelect.appendChild(opt);
+          const existingSel = state.connections.find(c => c.id === state.selectedConnectionId);
+          if (existingSel) {
+            if (!state.selectedModel || existingSel.provider === 'local') {
+              state.selectedModel = existingSel.model || 'Scripted';
+            }
+            if (!state.selectedThinkingEffort) {
+              state.selectedThinkingEffort = existingSel.thinkingEffort || 'default';
+            }
+          } else {
+            const preferred = state.connections.find(c => c.provider !== 'local' && c.isReady) || state.connections[0];
+            if (preferred) {
+              state.selectedConnectionId = preferred.id;
+              state.selectedModel = preferred.model || (preferred.provider === 'local' ? 'Scripted' : '');
+              state.selectedThinkingEffort = preferred.thinkingEffort || 'default';
+            }
           }
+          renderComposerModelAndThinkingPills();
 
           state.projects = projs.projects || [];
           projectSelect.replaceChildren();
@@ -817,10 +1229,6 @@ public static class RemoteWebConsoleAssets
       async function sendPrompt() {
         const prompt = promptInput.value.trim();
         if (!prompt) return;
-        if (state.mode === 'work' && !projectSelect.value) {
-          statusLine.textContent = 'Select a shared project on the left rail before running a Work prompt.';
-          return;
-        }
 
         if (!state.activeThreadId) {
           const created = await apiJson('/api/v1/remote/threads', {
@@ -831,9 +1239,14 @@ public static class RemoteWebConsoleAssets
           state.activeThreadId = created.thread.id;
         }
 
+        const activeConn = getActiveConnection();
+        const chosenConnId = activeConn.id || 'local-demo';
+        const chosenModel = state.selectedModel || activeConn.model || null;
+        const chosenThinking = state.selectedThinkingEffort || 'default';
+
         promptInput.value = '';
         appendMessageCard('user', 'You (44.64.0.24)', prompt);
-        const assistantEntry = appendMessageCard('assistant', state.mode === 'work' ? 'Kittex Work Agent' : 'Kittex', '');
+        const assistantEntry = appendMessageCard('assistant', state.mode === 'work' ? 'Kittex Work Agent' : (chosenModel || 'Kittex'), '');
         let accumulated = '';
 
         const abortCtrl = new AbortController();
@@ -846,14 +1259,18 @@ public static class RemoteWebConsoleAssets
         const payload = state.mode === 'work'
           ? {
               prompt,
-              projectId: projectSelect.value,
-              connectionId: connectionSelect.value || 'local-demo',
+              projectId: projectSelect.value || null,
+              connectionId: chosenConnId,
+              model: chosenModel,
+              thinkingEffort: chosenThinking,
               policy: policySelect.value,
               waitForLiveApproval: true
             }
           : {
               prompt,
-              connectionId: connectionSelect.value || 'local-demo',
+              connectionId: chosenConnId,
+              model: chosenModel,
+              thinkingEffort: chosenThinking,
               projectId: projectSelect.value || null
             };
 

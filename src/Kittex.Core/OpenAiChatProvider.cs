@@ -995,8 +995,7 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
             ThinkingEffort.Medium => "medium",
             ThinkingEffort.High => "high",
             ThinkingEffort.ExtraHigh =>
-                normalizedModel.Contains("codex", StringComparison.OrdinalIgnoreCase) ||
-                normalizedModel.StartsWith("gpt-5.2", StringComparison.OrdinalIgnoreCase)
+                ProviderModelCatalog.SupportsOpenAiExtraHighWireEffort(normalizedModel)
                     ? "xhigh"
                     : "high",
             _ => null

@@ -384,95 +384,331 @@ public static class ProviderModelCatalog
     public static IReadOnlyList<ThinkingEffort> GetSupportedThinkingEfforts(string provider, string? model)
     {
         string p = (provider ?? "").Trim().ToLowerInvariant();
-        string m = (model ?? "").Trim().ToLowerInvariant();
-        if (m.StartsWith("models/", StringComparison.Ordinal))
-            m = m["models/".Length..];
+        if (p == "codex")
+            return EffortsWithoutOffWithExtraHigh;
+
+        string m = NormalizeModelIdentifier(model, out string leaf);
+        if (m.Length == 0)
+            return [];
 
         switch (p)
         {
             case "openai":
             {
-                bool isReasoning = m.StartsWith("o1", StringComparison.Ordinal) ||
-                                   m.StartsWith("o3", StringComparison.Ordinal) ||
-                                   m.StartsWith("o4", StringComparison.Ordinal) ||
-                                   m.StartsWith("gpt-5", StringComparison.Ordinal) ||
-                                   m.Contains("codex", StringComparison.Ordinal);
-                if (!isReasoning)
+                if (IsOpenAiNonReasoningOrUtilityModel(leaf))
                     return [];
 
-                if (m.Contains("codex", StringComparison.Ordinal) ||
-                    m.StartsWith("gpt-5.2", StringComparison.Ordinal) ||
-                    m.Contains("pro", StringComparison.Ordinal))
+                if (IsOpenAiOSeriesModel(leaf))
                 {
-                    return m.StartsWith("gpt-5", StringComparison.Ordinal) &&
-                           !m.Contains("pro", StringComparison.Ordinal) &&
-                           !m.Contains("codex", StringComparison.Ordinal)
-                        ? AllEffortsWithOffAndExtraHigh
-                        : EffortsWithoutOffWithExtraHigh;
+                    return leaf.Contains("codex", StringComparison.Ordinal) || HasWordToken(leaf, "pro")
+                        ? EffortsWithoutOffWithExtraHigh
+                        : EffortsStandardLowMedHigh;
                 }
 
-                if (m.StartsWith("gpt-5", StringComparison.Ordinal))
-                    return AllEffortsWithOffAndExtraHigh;
+                if (leaf.Contains("codex", StringComparison.Ordinal) || HasWordToken(leaf, "pro"))
+                    return EffortsWithoutOffWithExtraHigh;
 
-                if (m.StartsWith("o1", StringComparison.Ordinal) ||
-                    m.StartsWith("o3", StringComparison.Ordinal) ||
-                    m.StartsWith("o4", StringComparison.Ordinal))
-                {
-                    return EffortsStandardLowMedHigh;
-                }
-
-                return [];
+                return AllEffortsWithOffAndExtraHigh;
             }
 
-            case "codex":
-                return EffortsWithoutOffWithExtraHigh;
-
             case "anthropic":
-                return m.Contains("claude-3-7", StringComparison.Ordinal) ||
-                       m.Contains("claude-4", StringComparison.Ordinal) ||
-                       m.Contains("sonnet-4", StringComparison.Ordinal) ||
-                       m.Contains("opus-4", StringComparison.Ordinal) ||
-                       m.Contains("haiku-4", StringComparison.Ordinal)
-                    ? AllEffortsWithOffAndExtraHigh
-                    : [];
+                return IsAnthropicNonThinkingOrUtilityModel(leaf)
+                    ? []
+                    : AllEffortsWithOffAndExtraHigh;
 
             case "gemini":
-                return m.Contains("2.5", StringComparison.Ordinal) ||
-                       m.Contains("gemini-3", StringComparison.Ordinal) ||
-                       m.Contains("thinking", StringComparison.Ordinal)
-                    ? AllEffortsWithOffAndExtraHigh
-                    : [];
+                return IsGeminiNonThinkingOrUtilityModel(leaf)
+                    ? []
+                    : AllEffortsWithOffAndExtraHigh;
 
             case "deepseek":
-                return m.Contains("reasoner", StringComparison.Ordinal) ||
-                       m.Contains("r1", StringComparison.Ordinal)
-                    ? EffortsStandardLowMedHigh
-                    : [];
+                return IsDeepSeekNonReasoningOrUtilityModel(leaf)
+                    ? []
+                    : EffortsStandardLowMedHigh;
 
             case "grok":
-                return m.Contains("mini", StringComparison.Ordinal) ||
-                       m.Contains("reason", StringComparison.Ordinal) ||
-                       m.StartsWith("grok-3", StringComparison.Ordinal) ||
-                       m.StartsWith("grok-4", StringComparison.Ordinal)
-                    ? EffortsWithOffUpToHigh
-                    : [];
+                return IsGrokNonReasoningOrUtilityModel(leaf)
+                    ? []
+                    : EffortsWithOffUpToHigh;
 
             case "compatible":
-                return m.Contains("r1", StringComparison.Ordinal) ||
-                       m.Contains("qwq", StringComparison.Ordinal) ||
-                       m.Contains("qwen3", StringComparison.Ordinal) ||
-                       m.Contains("o1", StringComparison.Ordinal) ||
-                       m.Contains("o3", StringComparison.Ordinal) ||
-                       m.Contains("o4", StringComparison.Ordinal) ||
-                       m.Contains("gpt-5", StringComparison.Ordinal) ||
-                       m.Contains("thinking", StringComparison.Ordinal) ||
-                       m.Contains("reason", StringComparison.Ordinal)
+                return IsCompatibleReasoningModel(leaf)
                     ? EffortsWithOffUpToHigh
                     : [];
 
             default:
                 return [];
         }
+    }
+
+    internal static bool SupportsOpenAiExtraHighWireEffort(string? model)
+    {
+        _ = NormalizeModelIdentifier(model, out string leaf);
+        if (leaf.Length == 0)
+            return false;
+
+        if (leaf.Contains("codex", StringComparison.Ordinal))
+            return true;
+
+        if (IsOpenAiOSeriesModel(leaf))
+            return false;
+
+        if (TryParseMajorMinorAfterPrefix(leaf, "gpt-", out int major, out int minor))
+            return major > 5 || (major == 5 && minor >= 2);
+
+        return !IsOpenAiNonReasoningOrUtilityModel(leaf);
+    }
+
+    internal static string NormalizeModelIdentifier(string? model, out string leaf)
+    {
+        string m = (model ?? "").Trim().ToLowerInvariant();
+        if (m.StartsWith("models/", StringComparison.Ordinal))
+            m = m["models/".Length..];
+
+        if (m.StartsWith("ft:", StringComparison.Ordinal))
+        {
+            string rest = m["ft:".Length..];
+            int colon = rest.IndexOf(':');
+            m = colon > 0 ? rest[..colon] : rest;
+        }
+
+        int slash = m.LastIndexOf('/');
+        leaf = slash >= 0 ? m[(slash + 1)..] : m;
+        return m;
+    }
+
+    internal static bool IsOpenAiOSeriesModel(string leaf)
+    {
+        if (leaf.Length < 2 || leaf[0] != 'o' || !char.IsAsciiDigit(leaf[1]))
+            return false;
+
+        int i = 2;
+        while (i < leaf.Length && char.IsAsciiDigit(leaf[i]))
+            i++;
+
+        return i == leaf.Length || leaf[i] is '-' or '.' or '_';
+    }
+
+    internal static bool TryParseMajorMinorAfterPrefix(string value, string prefix, out int major, out int minor)
+    {
+        major = 0;
+        minor = 0;
+        if (!value.StartsWith(prefix, StringComparison.Ordinal))
+            return false;
+
+        int i = prefix.Length;
+        if (i >= value.Length || !char.IsAsciiDigit(value[i]))
+            return false;
+
+        while (i < value.Length && char.IsAsciiDigit(value[i]))
+        {
+            major = (major * 10) + (value[i] - '0');
+            i++;
+        }
+
+        if (i < value.Length && value[i] is '.' or '-' && i + 1 < value.Length && char.IsAsciiDigit(value[i + 1]))
+        {
+            i++;
+            while (i < value.Length && char.IsAsciiDigit(value[i]))
+            {
+                minor = (minor * 10) + (value[i] - '0');
+                i++;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool HasMajorVersionAtLeast(string value, string prefix, int minMajor) =>
+        TryParseMajorMinorAfterPrefix(value, prefix, out int major, out _) && major >= minMajor;
+
+    private static bool HasWordToken(string value, string token)
+    {
+        int idx = 0;
+        while ((idx = value.IndexOf(token, idx, StringComparison.Ordinal)) >= 0)
+        {
+            bool leftBoundary = idx == 0 || !char.IsAsciiLetterOrDigit(value[idx - 1]);
+            int end = idx + token.Length;
+            bool rightBoundary = end == value.Length || !char.IsAsciiLetterOrDigit(value[end]);
+            if (leftBoundary && rightBoundary)
+                return true;
+            idx = end;
+        }
+
+        return false;
+    }
+
+    private static bool IsNonChatUtilityOrMediaModel(string leaf) =>
+        leaf.StartsWith("dall-e", StringComparison.Ordinal) ||
+        leaf.StartsWith("whisper", StringComparison.Ordinal) ||
+        leaf.StartsWith("tts-", StringComparison.Ordinal) ||
+        leaf.EndsWith("-tts", StringComparison.Ordinal) ||
+        leaf.Contains("-tts-", StringComparison.Ordinal) ||
+        leaf.EndsWith("-transcribe", StringComparison.Ordinal) ||
+        leaf.Contains("-transcribe-", StringComparison.Ordinal) ||
+        leaf.Contains("embedding", StringComparison.Ordinal) ||
+        leaf.Contains("moderation", StringComparison.Ordinal) ||
+        leaf.StartsWith("sora", StringComparison.Ordinal) ||
+        leaf.StartsWith("imagen", StringComparison.Ordinal) ||
+        leaf.StartsWith("veo", StringComparison.Ordinal) ||
+        leaf.StartsWith("babbage", StringComparison.Ordinal) ||
+        leaf.StartsWith("davinci", StringComparison.Ordinal) ||
+        leaf.StartsWith("ada-", StringComparison.Ordinal) ||
+        leaf.StartsWith("curie-", StringComparison.Ordinal);
+
+    private static bool IsOpenAiNonReasoningOrUtilityModel(string leaf)
+    {
+        if (IsNonChatUtilityOrMediaModel(leaf) ||
+            leaf.StartsWith("gpt-image", StringComparison.Ordinal) ||
+            leaf.StartsWith("chatgpt-image", StringComparison.Ordinal) ||
+            leaf.StartsWith("gpt-audio", StringComparison.Ordinal) ||
+            leaf.StartsWith("gpt-realtime", StringComparison.Ordinal) ||
+            leaf.Contains("-audio-", StringComparison.Ordinal) ||
+            leaf.Contains("-realtime-", StringComparison.Ordinal) ||
+            leaf.Contains("-search-", StringComparison.Ordinal) ||
+            leaf.StartsWith("chatgpt-4o", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (TryParseMajorMinorAfterPrefix(leaf, "gpt-", out int gptMajor, out _))
+            return gptMajor <= 4;
+
+        return false;
+    }
+
+    private static bool IsAnthropicNonThinkingOrUtilityModel(string leaf)
+    {
+        if (IsNonChatUtilityOrMediaModel(leaf) ||
+            leaf.StartsWith("voyage", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-1", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-2", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-instant", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-3-haiku", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-3-sonnet", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-3-opus", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-3-5", StringComparison.Ordinal) ||
+            leaf.StartsWith("claude-3.5", StringComparison.Ordinal) ||
+            leaf.Contains("haiku-3-5", StringComparison.Ordinal) ||
+            leaf.Contains("haiku-3.5", StringComparison.Ordinal) ||
+            leaf.Contains("sonnet-3-5", StringComparison.Ordinal) ||
+            leaf.Contains("sonnet-3.5", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsGeminiNonThinkingOrUtilityModel(string leaf)
+    {
+        if (IsNonChatUtilityOrMediaModel(leaf) ||
+            leaf.StartsWith("aqa", StringComparison.Ordinal) ||
+            leaf.Contains("-bison", StringComparison.Ordinal) ||
+            leaf.StartsWith("learnlm-1", StringComparison.Ordinal) ||
+            leaf is "gemini-pro" or "gemini-pro-vision" or "gemini-ultra" ||
+            leaf.StartsWith("gemini-1.", StringComparison.Ordinal) ||
+            leaf.StartsWith("gemini-1-", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if ((leaf.StartsWith("gemini-2.0", StringComparison.Ordinal) ||
+             leaf.StartsWith("gemini-2-0", StringComparison.Ordinal)) &&
+            !leaf.Contains("thinking", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (leaf.StartsWith("gemma-", StringComparison.Ordinal) &&
+            !leaf.Contains("thinking", StringComparison.Ordinal) &&
+            !leaf.Contains("reason", StringComparison.Ordinal) &&
+            !HasMajorVersionAtLeast(leaf, "gemma-", 4))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsDeepSeekNonReasoningOrUtilityModel(string leaf) =>
+        IsNonChatUtilityOrMediaModel(leaf) ||
+        leaf is "deepseek-chat" or "deepseek-coder" or "deepseek-v2" or "deepseek-v2.5" or "deepseek-v3";
+
+    private static bool IsGrokNonReasoningOrUtilityModel(string leaf) =>
+        IsNonChatUtilityOrMediaModel(leaf) ||
+        leaf.Contains("imagine", StringComparison.Ordinal) ||
+        leaf.Contains("image", StringComparison.Ordinal) ||
+        leaf is "grok-beta" or "grok-vision-beta" ||
+        leaf.StartsWith("grok-1", StringComparison.Ordinal) ||
+        leaf.StartsWith("grok-2", StringComparison.Ordinal);
+
+    private static bool IsCompatibleReasoningModel(string leaf)
+    {
+        if (IsNonChatUtilityOrMediaModel(leaf) ||
+            leaf.StartsWith("gpt-image", StringComparison.Ordinal) ||
+            leaf.StartsWith("chatgpt-image", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (HasMajorVersionAtLeast(leaf, "gpt-", 5) ||
+            IsOpenAiOSeriesModel(leaf) ||
+            leaf.Contains("codex", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if ((leaf.StartsWith("claude-", StringComparison.Ordinal) ||
+             leaf.StartsWith("opus-", StringComparison.Ordinal) ||
+             leaf.StartsWith("sonnet-", StringComparison.Ordinal) ||
+             leaf.StartsWith("haiku-", StringComparison.Ordinal)) &&
+            !IsAnthropicNonThinkingOrUtilityModel(leaf))
+        {
+            return true;
+        }
+
+        if (leaf.StartsWith("gemini-", StringComparison.Ordinal) &&
+            !IsGeminiNonThinkingOrUtilityModel(leaf))
+        {
+            return true;
+        }
+
+        if (leaf.StartsWith("grok-", StringComparison.Ordinal) &&
+            !IsGrokNonReasoningOrUtilityModel(leaf))
+        {
+            return true;
+        }
+
+        if (leaf.StartsWith("deepseek-", StringComparison.Ordinal) &&
+            !IsDeepSeekNonReasoningOrUtilityModel(leaf))
+        {
+            return true;
+        }
+
+        return leaf.Contains("r1", StringComparison.Ordinal) ||
+               leaf.Contains("r2", StringComparison.Ordinal) ||
+               leaf.Contains("qwq", StringComparison.Ordinal) ||
+               HasMajorVersionAtLeast(leaf, "qwen", 3) ||
+               HasMajorVersionAtLeast(leaf, "qwen-", 3) ||
+               leaf.StartsWith("kimi-k2", StringComparison.Ordinal) ||
+               leaf.StartsWith("minimax-m", StringComparison.Ordinal) ||
+               HasMajorVersionAtLeast(leaf, "glm-", 5) ||
+               leaf.StartsWith("glm-4.5", StringComparison.Ordinal) ||
+               leaf.StartsWith("glm-4.6", StringComparison.Ordinal) ||
+               leaf.StartsWith("glm-4.7", StringComparison.Ordinal) ||
+               leaf.StartsWith("glm-z", StringComparison.Ordinal) ||
+               leaf.Contains("magistral", StringComparison.Ordinal) ||
+               leaf.Contains("nemotron", StringComparison.Ordinal) ||
+               leaf.Contains("cogito", StringComparison.Ordinal) ||
+               leaf.Contains("thinking", StringComparison.Ordinal) ||
+               leaf.Contains("reason", StringComparison.Ordinal) ||
+               HasWordToken(leaf, "think") ||
+               HasWordToken(leaf, "sol") ||
+               HasWordToken(leaf, "terra") ||
+               HasWordToken(leaf, "luna") ||
+               HasWordToken(leaf, "neon") ||
+               HasWordToken(leaf, "hydrogen");
     }
 
     public static bool SupportsThinkingEffort(string provider, string? model) =>

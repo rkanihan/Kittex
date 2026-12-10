@@ -675,6 +675,31 @@ public sealed class KittexRemoteControlServer : IAsyncDisposable, IDisposable
                 return;
             }
 
+            // 2b. POST /api/v1/remote/connections/select
+            if (method == "POST" && subPath == "/connections/select")
+            {
+                var body = DeserializeJsonBody<SelectConnectionModelBodyDto>(request.Body);
+                var updated = _sessionHost.UpdateRemoteConnectionSelection(
+                    body.ConnectionId ?? "",
+                    body.Model,
+                    body.ThinkingEffort);
+                var connections = _sessionHost.ListAvailableConnections();
+                await WriteJsonResponseAsync(sslStream, 200, "OK", new { ok = true, connection = updated, connections }, serverToken).ConfigureAwait(false);
+                return;
+            }
+
+            // 2c. POST /api/v1/remote/connections/refresh
+            if (method == "POST" && subPath == "/connections/refresh")
+            {
+                var body = DeserializeJsonBody<RefreshConnectionCatalogBodyDto>(request.Body);
+                var updated = await _sessionHost.RefreshRemoteConnectionCatalogAsync(
+                    body.ConnectionId ?? "",
+                    serverToken).ConfigureAwait(false);
+                var connections = _sessionHost.ListAvailableConnections();
+                await WriteJsonResponseAsync(sslStream, 200, "OK", new { ok = true, connection = updated, connections }, serverToken).ConfigureAwait(false);
+                return;
+            }
+
             // 3. GET /api/v1/remote/projects
             if (method == "GET" && subPath == "/projects")
             {
@@ -1626,6 +1651,14 @@ public sealed class KittexRemoteControlServer : IAsyncDisposable, IDisposable
     private sealed record ResolveApprovalBodyDto(
         string? Decision,
         string? ProjectId);
+
+    private sealed record SelectConnectionModelBodyDto(
+        string? ConnectionId,
+        string? Model,
+        string? ThinkingEffort);
+
+    private sealed record RefreshConnectionCatalogBodyDto(
+        string? ConnectionId);
 
     private sealed class BufferedSocketByteReader
     {

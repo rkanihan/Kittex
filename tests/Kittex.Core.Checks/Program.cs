@@ -101,9 +101,11 @@ if (MatchesFilter("M8") || MatchesFilter("M8Automation"))
     await M8AutomationChecks.RunAsync();
     executedSuites++;
 }
-if (MatchesFilter("M10") || MatchesFilter("M10RemoteControl"))
+if (MatchesFilter("M10") ||
+    MatchesFilter("M10RemoteControl") ||
+    (suiteFilter is not null && suiteFilter.StartsWith("M10:", StringComparison.OrdinalIgnoreCase)))
 {
-    await M10RemoteControlChecks.RunAsync();
+    await M10RemoteControlChecks.RunAsync(suiteFilter);
     executedSuites++;
 }
 if (MatchesFilter("DesktopAndChecklist"))
