@@ -366,15 +366,6 @@ public partial class MainWindow
             var targetSize = new Size(width, height);
             var targetRect = new Rect(0, 0, width, height);
 
-            if (width >= 960.0 &&
-                _preserveRestoredInspectorWidthAcrossStartupLayout &&
-                _restoredInspectorDockWidth is { } restoredWidth)
-            {
-                _inspectorDockWidth = Math.Clamp(restoredWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
-                _preserveRestoredInspectorWidthAcrossStartupLayout = false;
-                _restoredInspectorDockWidth = null;
-            }
-
             ScrollViewer? expSv = ExplorerList is { IsVisible: true }
                 ? ExplorerList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault()
                 : null;
@@ -414,6 +405,17 @@ public partial class MainWindow
                 RootLayoutGrid.Arrange(targetRect);
             }
             SyncMarginVinesVisibility();
+
+            if (width >= 960.0 &&
+                _preserveRestoredInspectorWidthAcrossStartupLayout &&
+                _restoredInspectorDockWidth is { } restoredWidth)
+            {
+                _inspectorDockWidth = Math.Clamp(restoredWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+                _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+                _restoredInspectorDockWidth = null;
+                SyncInspectorSplitterVisibility();
+                UpdateLayout();
+            }
 
             if (ExplorerList is { IsVisible: true } && RootLayoutGrid is not null)
             {
