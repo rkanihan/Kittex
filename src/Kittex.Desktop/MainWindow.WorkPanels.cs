@@ -454,7 +454,7 @@ public partial class MainWindow
         }
 
         _hasExplicitInspectorWidth = true;
-        _inspectorDockWidth = Math.Clamp(saved.DockWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+        _inspectorDockWidth = Math.Max(MinInspectorDockWidth, saved.DockWidth);
         if (!string.IsNullOrWhiteSpace(saved.ActiveTab))
             SelectInspectorTabByTag(saved.ActiveTab);
         WorkspaceInspectorPane.IsVisible = saved.IsDockOpen;

@@ -2171,7 +2171,9 @@ internal static class UiSelfCheckRunner
         var windowAccept2 = new MainWindow(acceptHandler, acceptVault, acceptProfileDir);
         try
         {
+            windowAccept2.ForceLayoutForSelfCheck(720, 640);
             await windowAccept2.InitializeForSelfCheckAsync(_ => Task.FromResult(true));
+            windowAccept2.ForceLayoutForSelfCheck(1360, 860);
 
             Require(windowAccept2.ActiveProject?.Id == acceptProjectId &&
                     windowAccept2.ActiveSurfaceMode == WorkSurfaceMode.Work &&
