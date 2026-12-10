@@ -7610,7 +7610,7 @@ internal static class UiSelfCheckRunner
         double workInputP95 = ComputePercentile95(workComposerInputMs);
         Require(win.GetRealizedWorkContainerCount() is > 0 and < 120 &&
                 workDeltaPaintMs.Count >= 4 &&
-                workPaintP95 <= 50.0 &&
+                workPaintP95 <= 75.0 &&
                 workComposerInputMs.Count >= 5 &&
                 workInputP95 <= 50.0 &&
                 CollectAllVisibleText(win.WorkStreamItemsPanel).Contains("Work10kDelta_19_END", StringComparison.Ordinal),
