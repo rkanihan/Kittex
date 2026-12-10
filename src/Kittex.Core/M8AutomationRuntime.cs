@@ -250,95 +250,124 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
         CancellationToken linkedToken = linkedCts.Token;
         linkedToken.ThrowIfCancellationRequested();
 
-        if (M8ToolCatalog.IsBrowserTool(normalizedTool))
+        try
         {
-            var bRes = await BrowserTools.ExecuteToolForStepAsync(
-                toolName: normalizedTool,
-                arguments: arguments,
-                projectId: projectId,
-                taskId: taskId,
-                stepId: stepId,
-                threadId: threadId,
-                policy: policy,
-                ct: linkedToken).ConfigureAwait(false);
+            if (M8ToolCatalog.IsBrowserTool(normalizedTool))
+            {
+                var bRes = await BrowserTools.ExecuteToolForStepAsync(
+                    toolName: normalizedTool,
+                    arguments: arguments,
+                    projectId: projectId,
+                    taskId: taskId,
+                    stepId: stepId,
+                    threadId: threadId,
+                    policy: policy,
+                    ct: linkedToken).ConfigureAwait(false);
 
-            string? errCode = TryExtractJsonString(bRes.OutputJson, "errorCode");
-            string summary = TryExtractJsonString(bRes.OutputJson, "summary")
-                ?? TryExtractJsonString(bRes.OutputJson, "message")
-                ?? $"{normalizedTool}: {(bRes.IsError ? "failed" : "completed")}";
+                string? errCode = TryExtractJsonString(bRes.OutputJson, "errorCode");
+                string summary = TryExtractJsonString(bRes.OutputJson, "summary")
+                    ?? TryExtractJsonString(bRes.OutputJson, "message")
+                    ?? $"{normalizedTool}: {(bRes.IsError ? "failed" : "completed")}";
 
+                return new M8WorkToolExecutionOutcome(
+                    OutputJson: bRes.OutputJson,
+                    IsError: bRes.IsError,
+                    PausedForApproval: bRes.PausedForApproval,
+                    IsDenied: string.Equals(errCode, "permission_denied", StringComparison.OrdinalIgnoreCase),
+                    ErrorCode: errCode,
+                    Summary: summary,
+                    PendingApproval: bRes.PendingApproval,
+                    SessionId: bRes.Session?.Id,
+                    TargetPath: bRes.Session?.ActiveUrl,
+                    ResultSha256: bRes.Session?.LastSnapshotSha256);
+            }
+
+            if (M8ToolCatalog.IsUiaTool(normalizedTool) || M8ToolCatalog.IsComputerUseOrCaptureTool(normalizedTool))
+            {
+                var cuRes = await ComputerUse.ExecuteModelToolAsync(
+                    toolName: normalizedTool,
+                    args: arguments,
+                    projectId: projectId,
+                    taskId: taskId,
+                    threadId: threadId,
+                    agentRunId: agentRunId,
+                    policy: policy,
+                    isPrivateThread: false,
+                    ct: linkedToken,
+                    stepId: stepId).ConfigureAwait(false);
+
+                string? traceId = TryExtractJsonString(cuRes.OutputJson, "traceId");
+                string? errCode = TryExtractJsonString(cuRes.OutputJson, "errorCode");
+                string summary = TryExtractJsonString(cuRes.OutputJson, "summary")
+                    ?? TryExtractJsonString(cuRes.OutputJson, "error")
+                    ?? $"{normalizedTool}: {(cuRes.IsError ? "failed" : "completed")}";
+                string? sha256 = TryExtractJsonString(cuRes.OutputJson, "screenshotSha256")
+                    ?? TryExtractJsonString(cuRes.OutputJson, "sha256");
+
+                return new M8WorkToolExecutionOutcome(
+                    OutputJson: cuRes.OutputJson,
+                    IsError: cuRes.IsError,
+                    PausedForApproval: cuRes.PausedForApproval,
+                    IsDenied: string.Equals(errCode, "permission_denied", StringComparison.OrdinalIgnoreCase),
+                    ErrorCode: errCode,
+                    Summary: summary,
+                    PendingApproval: cuRes.PendingApproval,
+                    TraceId: traceId,
+                    TargetPath: TryExtractJsonString(cuRes.OutputJson, "targetWindowTitle"),
+                    ResultSha256: sha256);
+            }
+
+            if (string.Equals(normalizedTool, M8ToolCatalog.HostFile, StringComparison.OrdinalIgnoreCase))
+            {
+                return await ExecuteHostFileToolAsync(
+                    arguments,
+                    projectId,
+                    taskId,
+                    stepId,
+                    threadId,
+                    policy,
+                    planApproved,
+                    linkedToken).ConfigureAwait(false);
+            }
+
+            if (string.Equals(normalizedTool, M8ToolCatalog.RunPowerShell, StringComparison.OrdinalIgnoreCase))
+            {
+                return await ExecutePowerShellToolAsync(
+                    arguments,
+                    projectId,
+                    taskId,
+                    stepId,
+                    threadId,
+                    policy,
+                    planApproved,
+                    linkedToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (WorkspaceException ex)
+        {
+            string errJson = SerializeJson(new
+            {
+                ok = false,
+                tool = normalizedTool,
+                errorCode = ex.ErrorCode,
+                error = ex.Message,
+                message = ex.Message
+            });
             return new M8WorkToolExecutionOutcome(
-                OutputJson: bRes.OutputJson,
-                IsError: bRes.IsError,
-                PausedForApproval: bRes.PausedForApproval,
-                IsDenied: string.Equals(errCode, "permission_denied", StringComparison.OrdinalIgnoreCase),
-                ErrorCode: errCode,
-                Summary: summary,
-                PendingApproval: bRes.PendingApproval,
-                SessionId: bRes.Session?.Id,
-                TargetPath: bRes.Session?.ActiveUrl,
-                ResultSha256: bRes.Session?.LastSnapshotSha256);
+                errJson,
+                IsError: true,
+                PausedForApproval: false,
+                IsDenied: string.Equals(ex.ErrorCode, "permission_denied", StringComparison.OrdinalIgnoreCase),
+                ErrorCode: ex.ErrorCode,
+                Summary: ex.Message);
         }
-
-        if (M8ToolCatalog.IsUiaTool(normalizedTool) || M8ToolCatalog.IsComputerUseOrCaptureTool(normalizedTool))
+        catch (Exception ex)
         {
-            var cuRes = await ComputerUse.ExecuteModelToolAsync(
-                toolName: normalizedTool,
-                args: arguments,
-                projectId: projectId,
-                taskId: taskId,
-                threadId: threadId,
-                agentRunId: agentRunId,
-                policy: policy,
-                isPrivateThread: false,
-                ct: linkedToken,
-                stepId: stepId).ConfigureAwait(false);
-
-            string? traceId = TryExtractJsonString(cuRes.OutputJson, "traceId");
-            string? errCode = TryExtractJsonString(cuRes.OutputJson, "errorCode");
-            string summary = TryExtractJsonString(cuRes.OutputJson, "summary")
-                ?? TryExtractJsonString(cuRes.OutputJson, "error")
-                ?? $"{normalizedTool}: {(cuRes.IsError ? "failed" : "completed")}";
-            string? sha256 = TryExtractJsonString(cuRes.OutputJson, "screenshotSha256")
-                ?? TryExtractJsonString(cuRes.OutputJson, "sha256");
-
-            return new M8WorkToolExecutionOutcome(
-                OutputJson: cuRes.OutputJson,
-                IsError: cuRes.IsError,
-                PausedForApproval: cuRes.PausedForApproval,
-                IsDenied: string.Equals(errCode, "permission_denied", StringComparison.OrdinalIgnoreCase),
-                ErrorCode: errCode,
-                Summary: summary,
-                PendingApproval: cuRes.PendingApproval,
-                TraceId: traceId,
-                TargetPath: TryExtractJsonString(cuRes.OutputJson, "targetWindowTitle"),
-                ResultSha256: sha256);
-        }
-
-        if (string.Equals(normalizedTool, M8ToolCatalog.HostFile, StringComparison.OrdinalIgnoreCase))
-        {
-            return await ExecuteHostFileToolAsync(
-                arguments,
-                projectId,
-                taskId,
-                stepId,
-                threadId,
-                policy,
-                planApproved,
-                linkedToken).ConfigureAwait(false);
-        }
-
-        if (string.Equals(normalizedTool, M8ToolCatalog.RunPowerShell, StringComparison.OrdinalIgnoreCase))
-        {
-            return await ExecutePowerShellToolAsync(
-                arguments,
-                projectId,
-                taskId,
-                stepId,
-                threadId,
-                policy,
-                planApproved,
-                linkedToken).ConfigureAwait(false);
+            return BuildUnexpectedToolErrorOutcome(normalizedTool, ex);
         }
 
         string unsupported = SerializeJson(new
@@ -665,6 +694,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
 
                     return MapHostFileOutcome(resumedHost);
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (WorkspaceException ex)
                 {
                     string errJson = SerializeJson(new
@@ -684,6 +717,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                         Summary: ex.Message,
                         JournalId: journal.Id,
                         TargetPath: journal.TargetPath);
+                }
+                catch (Exception ex)
+                {
+                    return BuildUnexpectedToolErrorOutcome(M8ToolCatalog.HostFile, ex, journalId: journal.Id, targetPath: journal.TargetPath);
                 }
             }
         }
@@ -749,6 +786,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
 
                     return MapPowerShellOutcome(resumedPs);
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (WorkspaceException ex)
                 {
                     string errJson = SerializeJson(new
@@ -769,6 +810,15 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                         JournalId: journal.Id,
                         CommandRunId: journal.SecondaryPath,
                         TargetPath: journal.WorkingDirectory);
+                }
+                catch (Exception ex)
+                {
+                    return BuildUnexpectedToolErrorOutcome(
+                        M8ToolCatalog.RunPowerShell,
+                        ex,
+                        journalId: journal.Id,
+                        commandRunId: journal.SecondaryPath,
+                        targetPath: journal.WorkingDirectory);
                 }
             }
         }
@@ -818,6 +868,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                         TargetPath: cuRes.Trace.TargetWindowTitle,
                         ResultSha256: cuRes.Trace.ScreenshotSha256);
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (WorkspaceException ex)
                 {
                     string errJson = SerializeJson(new
@@ -837,6 +891,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                         Summary: ex.Message,
                         TraceId: trace.Id,
                         TargetPath: trace.TargetWindowTitle);
+                }
+                catch (Exception ex)
+                {
+                    return BuildUnexpectedToolErrorOutcome(normTool, ex, traceId: trace.Id, targetPath: trace.TargetWindowTitle);
                 }
             }
         }
@@ -933,6 +991,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                             ResultSha256: resumedSession.LastSnapshotSha256);
                     }
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (WorkspaceException ex)
                 {
                     string errJson = SerializeJson(new
@@ -952,6 +1014,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                         Summary: ex.Message,
                         SessionId: session.Id,
                         TargetPath: session.ActiveUrl);
+                }
+                catch (Exception ex)
+                {
+                    return BuildUnexpectedToolErrorOutcome(normTool, ex, sessionId: session.Id, targetPath: session.ActiveUrl);
                 }
             }
         }
@@ -1206,6 +1272,53 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                 Summary: ex.Message,
                 TargetPath: path);
         }
+        catch (Exception ex)
+        {
+            return BuildUnexpectedToolErrorOutcome(M8ToolCatalog.HostFile, ex, targetPath: path);
+        }
+    }
+
+    private static M8WorkToolExecutionOutcome BuildUnexpectedToolErrorOutcome(
+        string toolName,
+        Exception ex,
+        string? journalId = null,
+        string? commandRunId = null,
+        string? traceId = null,
+        string? sessionId = null,
+        string? targetPath = null)
+    {
+        string errorCode = ex switch
+        {
+            UnauthorizedAccessException or System.Security.SecurityException => "access_denied",
+            DirectoryNotFoundException => "directory_not_found",
+            FileNotFoundException or DriveNotFoundException => "file_not_found",
+            PathTooLongException => "path_too_long",
+            IOException => "io_error",
+            _ => "tool_execution_error"
+        };
+        string summary = string.IsNullOrWhiteSpace(ex.Message)
+            ? $"Tool '{toolName}' failed ({errorCode})."
+            : ex.Message;
+        string errJson = SerializeJson(new
+        {
+            ok = false,
+            tool = toolName,
+            errorCode,
+            error = summary,
+            message = summary
+        });
+        return new M8WorkToolExecutionOutcome(
+            errJson,
+            IsError: true,
+            PausedForApproval: false,
+            IsDenied: false,
+            ErrorCode: errorCode,
+            Summary: summary,
+            JournalId: journalId,
+            CommandRunId: commandRunId,
+            TraceId: traceId,
+            SessionId: sessionId,
+            TargetPath: targetPath);
     }
 
     private static M8WorkToolExecutionOutcome MapHostFileOutcome(HostActionOutcome outcome)
@@ -1340,6 +1453,10 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
                 IsDenied: string.Equals(ex.ErrorCode, "permission_denied", StringComparison.OrdinalIgnoreCase),
                 ErrorCode: ex.ErrorCode,
                 Summary: ex.Message);
+        }
+        catch (Exception ex)
+        {
+            return BuildUnexpectedToolErrorOutcome(M8ToolCatalog.RunPowerShell, ex);
         }
     }
 
@@ -1777,10 +1894,20 @@ public sealed class M8AutomationRuntime : IAsyncDisposable, IDisposable
             M8ToolCatalog.UiaAct => $"UIA {GetJsonString(args, "action") ?? "action"} on {GetJsonString(args, "controlName") ?? GetJsonString(args, "automationId") ?? GetJsonString(args, "hwnd") ?? "window"}",
             M8ToolCatalog.ScreenCapture => $"Capture {GetJsonString(args, "scope") ?? "screen"} screenshot",
             M8ToolCatalog.ComputerUse => $"Computer Use {GetJsonString(args, "action") ?? "action"}",
-            M8ToolCatalog.HostFile => $"Host file {GetJsonString(args, "action") ?? "action"}: {GetJsonString(args, "path") ?? ""}".Trim(),
-            M8ToolCatalog.RunPowerShell => $"PowerShell: {TruncateSingle(GetJsonString(args, "scriptPath") ?? GetJsonString(args, "command") ?? "command", 56)}",
+            M8ToolCatalog.HostFile => $"Host file {FirstNonEmpty(GetJsonString(args, "action"), "action")}: {FirstNonEmpty(GetJsonString(args, "path"), "")}".Trim(),
+            M8ToolCatalog.RunPowerShell => $"PowerShell: {TruncateSingle(FirstNonEmpty(GetJsonString(args, "scriptPath"), GetJsonString(args, "command"), "command"), 56)}",
             _ => $"Run {toolName}"
         };
+    }
+
+    private static string FirstNonEmpty(params string?[] candidates)
+    {
+        foreach (string? c in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(c))
+                return c.Trim();
+        }
+        return "";
     }
 
     internal static string SerializePendingM8StepPayload(M8PendingStepPayload payload) =>

@@ -2098,6 +2098,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             sb.AppendLine(LeastPrivilegeToolHierarchy.SystemPromptGuidance);
         }
         sb.AppendLine(ChatArtifactCoordinator.ArtifactNoSandboxLinksInstruction);
+        sb.AppendLine("When the user asks to receive, attach, package, or download any file in the conversation or remote session (including .zip/.7z/.tar.gz archives, images, SVG/PNG/JPEG, audio/video, binaries, or existing documents), call `artifact_create` with `sourcePath` pointing to that file (or `contentBase64` + `fileName`) so Kittex attaches an exact byte-for-byte downloadable artifact card.");
 
         if (!string.IsNullOrWhiteSpace(assembled.IncludedInstructions))
         {
@@ -2720,6 +2721,60 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             }
         }
 
+        if (assistantSb.Length == 0 && maxIterations >= 16 && messages.Count > 0 && messages[^1].Role == "tool")
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var synthMessages = new List<WorkConversationMessage>(messages.Count + 1);
+            synthMessages.AddRange(messages);
+            synthMessages.Add(new WorkConversationMessage(
+                Role: "user",
+                Content: "Tool budget reached. Please provide a thorough final summary and answer now based on all the files and outputs inspected so far."));
+
+            var synthText = new StringBuilder();
+            long? synthIn = null;
+            long? synthOut = null;
+            await foreach (var ev in provider.StreamWorkTurnAsync(
+                new WorkModelTurnRequest(
+                    Connection: connection,
+                    ProjectId: project.Id,
+                    ProjectRootPath: project.RootPath,
+                    SystemInstructions: systemInstructions,
+                    Messages: synthMessages,
+                    Tools: [],
+                    Policy: policy,
+                    ThreadId: threadId,
+                    TaskId: task.Id,
+                    AgentRunId: rootAgentRun.Id),
+                cancellationToken).ConfigureAwait(false))
+            {
+                switch (ev.Kind)
+                {
+                    case WorkModelEventKind.TextDelta:
+                        if (!string.IsNullOrEmpty(ev.Delta))
+                        {
+                            synthText.Append(ev.Delta);
+                            streamedTextSb.Append(ev.Delta);
+                            onProgress?.Invoke(new WorkLiveStreamUpdate(project.Id, task.Id, threadId, rootAgentRun.Id, "text_delta", ev.Delta));
+                        }
+                        break;
+                    case WorkModelEventKind.Usage:
+                        if (ev.Usage is not null)
+                        {
+                            if (ev.Usage.InputTokens.HasValue) synthIn = ev.Usage.InputTokens;
+                            if (ev.Usage.OutputTokens.HasValue) synthOut = ev.Usage.OutputTokens;
+                        }
+                        break;
+                }
+            }
+
+            totalIn += synthIn.GetValueOrDefault();
+            totalOut += synthOut.GetValueOrDefault();
+            if (synthText.Length > 0)
+            {
+                assistantSb.Append(synthText);
+            }
+        }
+
         if (assistantSb.Length == 0 && streamedTextSb.Length > 0)
         {
             assistantSb.Append(streamedTextSb);
@@ -2875,34 +2930,60 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
         (string OutputJson, bool IsError, bool PausedForApproval, string? PauseMessage) outcome;
         string? pausedStepId = null;
 
-        if (isResumingExistingPausedStep)
+        try
         {
-            var currentTask = Store.RequireWorkTask(taskId);
-            var pausedStep = (!string.IsNullOrWhiteSpace(checkpointPausedStepId)
-                    ? currentTask.Steps.FirstOrDefault(s => string.Equals(s.Id, checkpointPausedStepId, StringComparison.Ordinal))
-                    : null)
-                ?? FindPausedStepForCheckpoint(currentTask);
-            pausedStepId = pausedStep?.Id;
-            if (pausedStep is not null)
+            if (isResumingExistingPausedStep)
             {
-                outcome = await ResumePausedToolCallStepAsync(
-                    project: project,
-                    taskId: taskId,
-                    pausedStep: pausedStep,
-                    toolCall: toolCall,
-                    threadId: threadId,
-                    turnId: turnId,
-                    connection: connection,
-                    policy: policy,
-                    approvePlan: approvePlan,
-                    inlineDecision: inlineDecision,
-                    rootAgentRunId: rootAgentRunId,
-                    turnAttachments: turnAttachments,
-                    connectorToolBindings: connectorToolBindings,
-                    toolSummarySb: toolSummarySb,
-                    onProgress: onProgress,
-                    cancellationToken: cancellationToken,
-                    toolFilter: effFilter).ConfigureAwait(false);
+                var currentTask = Store.RequireWorkTask(taskId);
+                var pausedStep = (!string.IsNullOrWhiteSpace(checkpointPausedStepId)
+                        ? currentTask.Steps.FirstOrDefault(s => string.Equals(s.Id, checkpointPausedStepId, StringComparison.Ordinal))
+                        : null)
+                    ?? FindPausedStepForCheckpoint(currentTask);
+                pausedStepId = pausedStep?.Id;
+                if (pausedStep is not null)
+                {
+                    outcome = await ResumePausedToolCallStepAsync(
+                        project: project,
+                        taskId: taskId,
+                        pausedStep: pausedStep,
+                        toolCall: toolCall,
+                        threadId: threadId,
+                        turnId: turnId,
+                        connection: connection,
+                        policy: policy,
+                        approvePlan: approvePlan,
+                        inlineDecision: inlineDecision,
+                        rootAgentRunId: rootAgentRunId,
+                        turnAttachments: turnAttachments,
+                        connectorToolBindings: connectorToolBindings,
+                        toolSummarySb: toolSummarySb,
+                        onProgress: onProgress,
+                        cancellationToken: cancellationToken,
+                        toolFilter: effFilter).ConfigureAwait(false);
+                }
+                else
+                {
+                    outcome = await ExecuteModelToolCallAsync(
+                        project: project,
+                        taskId: taskId,
+                        threadId: threadId,
+                        turnId: turnId,
+                        connection: connection,
+                        policy: policy,
+                        approvePlan: approvePlan,
+                        inlineDecision: inlineDecision,
+                        rootAgentRunId: rootAgentRunId,
+                        toolCall: toolCall,
+                        turnAttachments: turnAttachments,
+                        connectorToolBindings: connectorToolBindings,
+                        toolSummarySb: toolSummarySb,
+                        onProgress: onProgress,
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                    if (outcome.PausedForApproval)
+                    {
+                        pausedStepId = FindPausedStepForCheckpoint(Store.RequireWorkTask(taskId))?.Id;
+                    }
+                }
             }
             else
             {
@@ -2928,28 +3009,9 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                 }
             }
         }
-        else
+        catch (Exception ex) when (IsRecoverableToolFilesystemOrOsException(ex) && !cancellationToken.IsCancellationRequested)
         {
-            outcome = await ExecuteModelToolCallAsync(
-                project: project,
-                taskId: taskId,
-                threadId: threadId,
-                turnId: turnId,
-                connection: connection,
-                policy: policy,
-                approvePlan: approvePlan,
-                inlineDecision: inlineDecision,
-                rootAgentRunId: rootAgentRunId,
-                toolCall: toolCall,
-                turnAttachments: turnAttachments,
-                connectorToolBindings: connectorToolBindings,
-                toolSummarySb: toolSummarySb,
-                onProgress: onProgress,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (outcome.PausedForApproval)
-            {
-                pausedStepId = FindPausedStepForCheckpoint(Store.RequireWorkTask(taskId))?.Id;
-            }
+            outcome = FormatRecoverableToolOsException(toolCall.Name, ex, toolSummarySb);
         }
 
         HashSet<string>? consumedPreResolvedIds = null;
@@ -3015,27 +3077,63 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             }
 
             pausedStepId = stepToResume.Id;
-            outcome = await ResumePausedToolCallStepAsync(
-                project: project,
-                taskId: taskId,
-                pausedStep: stepToResume,
-                toolCall: toolCall,
-                threadId: threadId,
-                turnId: turnId,
-                connection: connection,
-                policy: policy,
-                approvePlan: approvePlan,
-                inlineDecision: inlineDecision,
-                rootAgentRunId: rootAgentRunId,
-                turnAttachments: turnAttachments,
-                connectorToolBindings: connectorToolBindings,
-                toolSummarySb: toolSummarySb,
-                onProgress: onProgress,
-                cancellationToken: cancellationToken,
-                toolFilter: effFilter).ConfigureAwait(false);
+            try
+            {
+                outcome = await ResumePausedToolCallStepAsync(
+                    project: project,
+                    taskId: taskId,
+                    pausedStep: stepToResume,
+                    toolCall: toolCall,
+                    threadId: threadId,
+                    turnId: turnId,
+                    connection: connection,
+                    policy: policy,
+                    approvePlan: approvePlan,
+                    inlineDecision: inlineDecision,
+                    rootAgentRunId: rootAgentRunId,
+                    turnAttachments: turnAttachments,
+                    connectorToolBindings: connectorToolBindings,
+                    toolSummarySb: toolSummarySb,
+                    onProgress: onProgress,
+                    cancellationToken: cancellationToken,
+                    toolFilter: effFilter).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (IsRecoverableToolFilesystemOrOsException(ex) && !cancellationToken.IsCancellationRequested)
+            {
+                outcome = FormatRecoverableToolOsException(toolCall.Name, ex, toolSummarySb);
+            }
         }
 
         return outcome;
+    }
+
+    private static bool IsRecoverableToolFilesystemOrOsException(Exception ex) =>
+        ex is not OperationCanceledException &&
+        ex is (UnauthorizedAccessException
+            or System.Security.SecurityException
+            or DirectoryNotFoundException
+            or FileNotFoundException
+            or DriveNotFoundException
+            or PathTooLongException
+            or IOException
+            or System.ComponentModel.Win32Exception);
+
+    private static (string OutputJson, bool IsError, bool PausedForApproval, string? PauseMessage) FormatRecoverableToolOsException(
+        string? toolName,
+        Exception ex,
+        StringBuilder toolSummarySb)
+    {
+        string errorCode = ex switch
+        {
+            UnauthorizedAccessException or System.Security.SecurityException => "access_denied",
+            DirectoryNotFoundException => "directory_not_found",
+            FileNotFoundException or DriveNotFoundException => "file_not_found",
+            PathTooLongException => "path_too_long",
+            _ => "io_error"
+        };
+        string msg = string.IsNullOrWhiteSpace(ex.Message) ? $"Tool '{toolName}' failed ({errorCode})." : ex.Message;
+        AppendLine(toolSummarySb, $"[{toolName}:error] {msg}");
+        return (JsonSerializer.Serialize(new { ok = false, errorCode, message = msg }), true, false, null);
     }
 
     private static WorkStep? FindPausedStepForCheckpoint(WorkTask currentTask)
@@ -3460,6 +3558,47 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                 return ("", false, true, $"Prepared plan and paused before '{toolName}' (approval {planApp.Id}).");
             }
 
+            bool isPrivateResume = Store.GetThreadBinding(threadId)?.IsPrivate ?? false;
+            if (toolName == "artifact_create" &&
+                (GetJsonString(root, "sourcePath") ?? GetJsonString(root, "path")) is { Length: > 0 } resumeCreateSrc &&
+                !isPrivateResume &&
+                !resumeCreateSrc.Contains(".kittex-trash", StringComparison.OrdinalIgnoreCase) &&
+                !(effFilter is not null && !effFilter(M8ToolCatalog.HostFile)))
+            {
+                bool isExternalOrRootless = string.IsNullOrWhiteSpace(project.RootPath);
+                if (!isExternalOrRootless)
+                {
+                    try
+                    {
+                        _ = WorkFileTools.ResolveWorkScopedPath(project.RootPath, resumeCreateSrc, allowRootItself: false);
+                    }
+                    catch (WorkspaceScopeException)
+                    {
+                        isExternalOrRootless = true;
+                    }
+                }
+
+                if (isExternalOrRootless)
+                {
+                    return await AttachHostFileAsArtifactStepAsync(
+                        project: project,
+                        taskId: taskId,
+                        step: latestStep,
+                        root: root,
+                        rawHostPath: resumeCreateSrc,
+                        threadId: threadId,
+                        turnId: turnId,
+                        connection: connection,
+                        policy: policy,
+                        approvePlan: approvePlan,
+                        inlineDecision: inlineDecision,
+                        rootAgentRunId: rootAgentRunId,
+                        toolSummarySb: toolSummarySb,
+                        onProgress: onProgress,
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             if (toolName == "artifact_export" && !string.IsNullOrWhiteSpace(latestStep.TargetPath))
             {
                 var exportGate = EvaluateMutationApprovalGate(
@@ -3761,7 +3900,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                             if (string.IsNullOrWhiteSpace(stepTitle))
                                 continue;
                             string? kindRaw = GetJsonString(sEl, "kind");
-                            WorkStepKind kind = string.IsNullOrWhiteSpace(kindRaw) ? WorkStepKind.Note : WorkFormatters.ParseStepKind(kindRaw);
+                            WorkStepKind kind = ParseModelPlanStepKind(kindRaw);
                             string? targetPath = GetJsonString(sEl, "targetPath") ?? GetJsonString(sEl, "path");
                             var (createdStep, _) = Store.AddWorkStep(task.Id, new WorkStepDraft(stepTitle, kind, targetPath));
                             if (string.Equals(GetJsonString(sEl, "status"), "completed", StringComparison.OrdinalIgnoreCase) && kind == WorkStepKind.Note)
@@ -3843,7 +3982,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                 case "list_directory":
                 {
                     if (string.IsNullOrWhiteSpace(project.RootPath))
-                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session. Use host_file (action='list_directory'), run_powershell, browser_*, or artifact_* tools instead." }), true, false, null);
+                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "no_workspace_folder", message = "No project workspace folder is configured for this session. Use host_file (action='list'), run_powershell, browser_*, or artifact_* tools instead." }), true, false, null);
 
                     string path = GetJsonString(root, "path") ?? ".";
                     var (step, _) = Store.AddWorkStep(taskId, new WorkStepDraft($"List {path}", WorkStepKind.Read, path));
@@ -4173,6 +4312,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
 
                 case var artTool when ArtifactToolExecutor.IsArtifactToolName(artTool):
                 {
+                    bool isPrivateThread = Store.GetThreadBinding(threadId)?.IsPrivate ?? false;
                     var artExecutor = new ArtifactToolExecutor(
                         store: Store,
                         chatStore: ChatStore,
@@ -4186,24 +4326,138 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                         authorKind: ArtifactAuthorKind.WorkAgent,
                         authorLabel: string.IsNullOrWhiteSpace(connection.Model) ? "Work Agent" : connection.Model,
                         turnAttachments: turnAttachments,
-                        workCoordinator: Coordinator);
+                        workCoordinator: Coordinator,
+                        isPrivateThread: isPrivateThread);
 
-                    // Pre-validate scoped filesystem paths unconditionally across all autonomy policies
+                    // Pre-validate scoped filesystem paths; if artifact_read targets a host path outside workspace (or when no workspace root is configured)
+                    // and host_file is enabled on a non-private thread, route through host_file read with full host safety & approval gating.
                     string? scopedRelPath = null;
-                    if (artTool == "artifact_read" && GetJsonString(root, "path") is { Length: > 0 } readPath)
+                    try
                     {
-                        var (_, _, rel) = artExecutor.ResolveAndAuthorizeScopedPath(readPath, WorkCapability.Read);
-                        scopedRelPath = rel;
+                        if (artTool == "artifact_read" &&
+                            string.IsNullOrWhiteSpace(GetJsonString(root, "artifactId")) &&
+                            GetJsonString(root, "path") is { Length: > 0 } readPath)
+                        {
+                            try
+                            {
+                                var (_, _, rel) = artExecutor.ResolveAndAuthorizeScopedPath(readPath, WorkCapability.Read);
+                                scopedRelPath = rel;
+                            }
+                            catch (WorkspaceScopeException) when (
+                                !isPrivateThread &&
+                                !readPath.Contains(".kittex-trash", StringComparison.OrdinalIgnoreCase) &&
+                                !(_activeRuns.TryGetValue(rootAgentRunId, out var runH) && runH.ToolFilter is { } tf && !tf(M8ToolCatalog.HostFile)))
+                            {
+                                string hostReadArgs = JsonSerializer.Serialize(new { action = "read", path = readPath });
+                                var hostReadPayload = new M8PendingStepPayload(
+                                    ToolName: M8ToolCatalog.HostFile,
+                                    ArgumentsJson: hostReadArgs,
+                                    IsMutating: false,
+                                    ScriptedM8Flow: false);
+                                var (hostStep, _) = Store.AddWorkStep(
+                                    taskId,
+                                    new WorkStepDraft(
+                                        Title: $"Host file read: {readPath}",
+                                        Kind: WorkStepKind.Read,
+                                        TargetPath: readPath,
+                                        ArgumentsJson: M8AutomationRuntime.SerializePendingM8StepPayload(hostReadPayload)));
+                                return await ExecuteOrResumeM8StepCoreAsync(
+                                    project: project,
+                                    taskId: taskId,
+                                    step: hostStep,
+                                    payload: hostReadPayload,
+                                    isResumeExistingStep: false,
+                                    threadId: threadId,
+                                    turnId: turnId,
+                                    policy: policy,
+                                    approvePlan: approvePlan,
+                                    inlineDecision: inlineDecision,
+                                    rootAgentRunId: rootAgentRunId,
+                                    toolSummarySb: toolSummarySb,
+                                    onProgress: onProgress,
+                                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                            }
+                        }
+                        else if (artTool == "artifact_create" &&
+                                 (GetJsonString(root, "sourcePath") ?? GetJsonString(root, "path")) is { Length: > 0 } createSrcPath)
+                        {
+                            try
+                            {
+                                var (_, _, rel) = artExecutor.ResolveAndAuthorizeScopedPath(createSrcPath, WorkCapability.Read);
+                                scopedRelPath = rel;
+                            }
+                            catch (WorkspaceScopeException) when (
+                                !isPrivateThread &&
+                                !createSrcPath.Contains(".kittex-trash", StringComparison.OrdinalIgnoreCase) &&
+                                !(_activeRuns.TryGetValue(rootAgentRunId, out var runHCreate) && runHCreate.ToolFilter is { } tfCreate && !tfCreate(M8ToolCatalog.HostFile)))
+                            {
+                                string savedHostCreateArgs = JsonSerializer.Serialize(new
+                                {
+                                    artifactTool = artTool,
+                                    argumentsJson = string.IsNullOrWhiteSpace(toolCall.ArgumentsJson) ? "{}" : toolCall.ArgumentsJson
+                                });
+                                var (hostArtStep, _) = Store.AddWorkStep(
+                                    taskId,
+                                    new WorkStepDraft(
+                                        Title: $"Attach artifact from '{Path.GetFileName(createSrcPath)}'",
+                                        Kind: WorkStepKind.Write,
+                                        TargetPath: createSrcPath,
+                                        ArgumentsJson: savedHostCreateArgs));
+
+                                if (policy == WorkExecutionPolicy.PlanFirst && !IsPlanApprovedForTask(taskId, approvePlan, inlineDecision))
+                                {
+                                    if (IsPlanDeclinedForTask(taskId, approvePlan, inlineDecision))
+                                    {
+                                        EnsureInlinePlanDenialRecordedIfNeeded(project, taskId, hostArtStep.Id, threadId, turnId, rootAgentRunId, inlineDecision, onProgress);
+                                        Store.MarkArtifactWorkStepDeniedOrFailed(hostArtStep.Id, denied: true, "Plan denied before attaching host artifact.", "permission_denied");
+                                        return (JsonSerializer.Serialize(new { ok = false, errorCode = "permission_denied", message = "Plan approval was denied." }), true, false, null);
+                                    }
+
+                                    var planApp = CreateOrGetPendingPlanApproval(project, Store.RequireWorkTask(taskId), hostArtStep.Id, threadId, turnId, rootAgentRunId, onProgress);
+                                    Store.MarkStepAndTaskAwaitingApproval(taskId, hostArtStep.Id, $"Plan ready; awaiting approval before '{artTool}'.");
+                                    return ("", false, true, $"Prepared plan and paused before '{artTool}' (approval {planApp.Id}).");
+                                }
+
+                                return await AttachHostFileAsArtifactStepAsync(
+                                    project: project,
+                                    taskId: taskId,
+                                    step: hostArtStep,
+                                    root: root,
+                                    rawHostPath: createSrcPath,
+                                    threadId: threadId,
+                                    turnId: turnId,
+                                    connection: connection,
+                                    policy: policy,
+                                    approvePlan: approvePlan,
+                                    inlineDecision: inlineDecision,
+                                    rootAgentRunId: rootAgentRunId,
+                                    toolSummarySb: toolSummarySb,
+                                    onProgress: onProgress,
+                                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                            }
+                        }
+                        else if (artTool == "artifact_revise" &&
+                                 string.IsNullOrWhiteSpace(GetJsonString(root, "artifactId")) &&
+                                 GetJsonString(root, "sourcePath") is { Length: > 0 } srcPath)
+                        {
+                            var (_, _, rel) = artExecutor.ResolveAndAuthorizeScopedPath(srcPath, WorkCapability.Read);
+                            scopedRelPath = rel;
+                        }
+                        else if (artTool == "artifact_export" && GetJsonString(root, "outputPath") is { Length: > 0 } outPath)
+                        {
+                            var (_, _, rel) = artExecutor.ResolveAndAuthorizeScopedPath(outPath, WorkCapability.Write);
+                            scopedRelPath = rel;
+                        }
                     }
-                    else if (artTool == "artifact_revise" && GetJsonString(root, "sourcePath") is { Length: > 0 } srcPath)
+                    catch (WorkspaceException ex)
                     {
-                        var (_, _, rel) = artExecutor.ResolveAndAuthorizeScopedPath(srcPath, WorkCapability.Read);
-                        scopedRelPath = rel;
-                    }
-                    else if (artTool == "artifact_export" && GetJsonString(root, "outputPath") is { Length: > 0 } outPath)
-                    {
-                        var (_, _, rel) = artExecutor.ResolveAndAuthorizeScopedPath(outPath, WorkCapability.Write);
-                        scopedRelPath = rel;
+                        AppendLine(toolSummarySb, $"[{artTool}:error] {ex.Message}");
+                        return (JsonSerializer.Serialize(new
+                        {
+                            ok = false,
+                            errorCode = ex.ErrorCode,
+                            message = ex.Message
+                        }), true, false, null);
                     }
 
                     bool isMutating = ArtifactToolExecutor.IsMutatingArtifactToolCall(artTool, root, Store);
@@ -4446,6 +4700,201 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
                 }
             }
         }
+    }
+
+    private async Task<(string OutputJson, bool IsError, bool PausedForApproval, string? PauseMessage)> AttachHostFileAsArtifactStepAsync(
+        WorkspaceProject project,
+        string taskId,
+        WorkStep step,
+        JsonElement root,
+        string rawHostPath,
+        string threadId,
+        string? turnId,
+        ChatConnection connection,
+        WorkExecutionPolicy policy,
+        bool approvePlan,
+        string? inlineDecision,
+        string rootAgentRunId,
+        StringBuilder toolSummarySb,
+        Action<WorkLiveStreamUpdate>? onProgress,
+        CancellationToken cancellationToken)
+    {
+        const long MaxRawArtifactBytes = 256L * 1024 * 1024;
+        bool planApproved = IsPlanApprovedForTask(taskId, approvePlan, inlineDecision);
+
+        HostActionOutcome statOutcome;
+        try
+        {
+            statOutcome = await AutomationRuntime.HostFiles.ExecuteAsync(
+                action: "stat",
+                path: rawHostPath,
+                projectId: project.Id,
+                taskId: taskId,
+                stepId: step.Id,
+                threadId: threadId,
+                policy: policy,
+                pauseOnMissingGrant: true,
+                planApproved: planApproved,
+                ct: cancellationToken).ConfigureAwait(false);
+        }
+        catch (WorkspaceException ex)
+        {
+            Store.MarkArtifactWorkStepDeniedOrFailed(step.Id, denied: ex.ErrorCode == "permission_denied", ex.Message, ex.ErrorCode);
+            AppendLine(toolSummarySb, $"[artifact_create:error] {ex.Message}");
+            return (JsonSerializer.Serialize(new { ok = false, errorCode = ex.ErrorCode, message = ex.Message }), true, false, null);
+        }
+
+        if (statOutcome.PausedForApproval)
+        {
+            if (statOutcome.PendingApproval is { } pendingApp && !string.IsNullOrWhiteSpace(inlineDecision))
+            {
+                var (resolvedApp, _, grantId) = ResolveApprovalWithGrant(project.Id, pendingApp.Id, inlineDecision);
+                if (resolvedApp.Decision == CodexApprovalDecision.Decline)
+                {
+                    Store.MarkArtifactWorkStepDeniedOrFailed(step.Id, denied: true, "Denied host read access for artifact attachment.", "permission_denied");
+                    return (JsonSerializer.Serialize(new { ok = false, errorCode = "permission_denied", message = "User denied host read access." }), true, false, null);
+                }
+
+                statOutcome = await AutomationRuntime.HostFiles.ResumeApprovedJournalAsync(
+                    statOutcome.Journal.Id,
+                    grantId,
+                    destructiveConfirmed: false,
+                    ct: cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                if (statOutcome.PendingApproval is { } app)
+                {
+                    var appAct = Store.UpsertWorkActivityItem(new WorkActivityItemRecord(
+                        Id: $"act_app_{app.Id}",
+                        ProjectId: project.Id,
+                        TaskId: taskId,
+                        ThreadId: threadId,
+                        TurnId: turnId,
+                        AgentRunId: rootAgentRunId,
+                        SequenceOrder: 0,
+                        Kind: WorkActivityKind.Approval,
+                        Title: BuildM8ApprovalCardTitle(app),
+                        Summary: "Pending approval",
+                        BodyText: app.Reason ?? statOutcome.Summary,
+                        TargetPath: app.GrantRoot ?? statOutcome.Journal.TargetPath,
+                        LinesAdded: 0,
+                        LinesRemoved: 0,
+                        Status: "pending",
+                        IsCollapsedByDefault: false,
+                        StagedChangeId: null,
+                        CommandRunId: null,
+                        ApprovalId: app.Id,
+                        CreatedUtc: 0,
+                        UpdatedUtc: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                    onProgress?.Invoke(new WorkLiveStreamUpdate(project.Id, taskId, threadId, rootAgentRunId, "approval", Activity: appAct));
+                }
+
+                Store.MarkStepAndTaskAwaitingApproval(taskId, step.Id, statOutcome.Summary);
+                return ("", false, true, statOutcome.Summary);
+            }
+        }
+
+        if (!statOutcome.Ok)
+        {
+            string errCode = statOutcome.ErrorCode ?? "io_error";
+            Store.MarkArtifactWorkStepDeniedOrFailed(step.Id, denied: errCode == "permission_denied", statOutcome.Summary, errCode);
+            AppendLine(toolSummarySb, $"[artifact_create:error] {statOutcome.Summary}");
+            return (JsonSerializer.Serialize(new { ok = false, errorCode = errCode, message = statOutcome.Summary }), true, false, null);
+        }
+
+        string resolvedTarget = statOutcome.Journal.TargetPath;
+        if (!File.Exists(resolvedTarget))
+        {
+            string msg = $"Host file '{resolvedTarget}' does not exist or is a directory.";
+            Store.MarkArtifactWorkStepDeniedOrFailed(step.Id, denied: false, msg, "file_not_found");
+            return (JsonSerializer.Serialize(new { ok = false, errorCode = "file_not_found", message = msg }), true, false, null);
+        }
+
+        var fi = new FileInfo(resolvedTarget);
+        if (fi.Length > MaxRawArtifactBytes)
+        {
+            string msg = $"Host file '{resolvedTarget}' ({fi.Length} bytes) exceeds the 256 MB artifact limit.";
+            Store.MarkArtifactWorkStepDeniedOrFailed(step.Id, denied: false, msg, "file_too_large");
+            return (JsonSerializer.Serialize(new { ok = false, errorCode = "file_too_large", message = msg }), true, false, null);
+        }
+
+        byte[] rawBytes = await File.ReadAllBytesAsync(resolvedTarget, cancellationToken).ConfigureAwait(false);
+        string? rawFormat = GetJsonString(root, "format");
+        string? reqFileName = GetJsonString(root, "fileName");
+        string? reqTitle = GetJsonString(root, "title");
+        string effectiveFileName = !string.IsNullOrWhiteSpace(reqFileName) ? reqFileName.Trim() : Path.GetFileName(resolvedTarget);
+        string effectiveTitle = !string.IsNullOrWhiteSpace(reqTitle)
+            ? reqTitle.Trim()
+            : (Path.GetFileNameWithoutExtension(effectiveFileName) is { Length: > 0 } stem ? stem : effectiveFileName);
+
+        ArtifactFormat detectedFormat;
+        if (!string.IsNullOrWhiteSpace(rawFormat))
+        {
+            detectedFormat = ArtifactFormatters.ParseArtifactFormat(rawFormat);
+        }
+        else if (!ArtifactFormatters.TryDetectArtifactFormat(
+                     effectiveFileName,
+                     WorkspaceFormatters.GuessMediaType(effectiveFileName, rawBytes.AsSpan(0, Math.Min(64, rawBytes.Length))),
+                     rawBytes,
+                     out detectedFormat))
+        {
+            detectedFormat = ArtifactFormat.PlainText;
+        }
+
+        string rawSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(rawBytes));
+        string attachSummary = $"Attached '{Path.GetFileName(effectiveFileName)}' ({rawBytes.Length:N0} bytes).";
+        string authorLbl = string.IsNullOrWhiteSpace(connection.Model) ? "Work Agent" : connection.Model;
+
+        var (artifact, revision) = Store.CreateArtifact(
+            format: detectedFormat,
+            title: effectiveTitle,
+            fileName: effectiveFileName,
+            bytes: rawBytes,
+            authorKind: ArtifactAuthorKind.WorkAgent,
+            authorLabel: authorLbl,
+            operationKind: "create",
+            changeSummary: attachSummary,
+            projectId: project.Id,
+            threadId: threadId,
+            taskId: taskId,
+            turnId: turnId,
+            agentRunId: rootAgentRunId,
+            sourcePath: resolvedTarget,
+            sourceSha256: rawSha);
+
+        string extBadge = Path.GetExtension(artifact.FileName).TrimStart('.').ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(extBadge))
+            extBadge = ArtifactFormatters.FormatBadgeLabel(detectedFormat);
+        var card = Store.AddConversationArtifactCard(
+            threadId: threadId,
+            artifact: artifact,
+            revision: revision,
+            actionLabel: $"Attached {extBadge} · v1",
+            summary: attachSummary,
+            turnId: turnId,
+            projectId: project.Id,
+            taskId: taskId,
+            agentRunId: rootAgentRunId);
+
+        Store.CompleteArtifactWorkStep(step.Id, attachSummary, revision.Sha256);
+        AppendLine(toolSummarySb, $"[artifact_create] {artifact.Id} ({artifact.FileName}, {revision.ByteLength} bytes)");
+
+        string json = JsonSerializer.Serialize(new
+        {
+            ok = true,
+            artifactId = artifact.Id,
+            revisionId = revision.Id,
+            revisionNumber = revision.RevisionNumber,
+            fileName = artifact.FileName,
+            format = ArtifactFormatters.FormatArtifactFormat(artifact.Format),
+            mediaType = artifact.MediaType,
+            sha256 = revision.Sha256,
+            byteLength = revision.ByteLength,
+            summary = attachSummary,
+            cardId = card.Id
+        });
+        return (json, false, false, null);
     }
 
     private async Task<bool> DrainApprovedPendingStepArtifactsAsync(
@@ -5555,11 +6004,26 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             ArtifactCards: artifactCards);
     }
 
+    internal static WorkStepKind ParseModelPlanStepKind(string? kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind))
+            return WorkStepKind.Note;
+
+        return WorkspaceFormatters.NormalizeToken(kind) switch
+        {
+            "read" or "list" or "inspect" or "explore" or "research" or "browse" or "fetch" => WorkStepKind.Read,
+            "search" or "find" or "query" or "grep" => WorkStepKind.Search,
+            "write" or "edit" or "stage" or "create" or "modify" or "update" or "patch" or "delete" => WorkStepKind.Write,
+            "command" or "exec" or "execute" or "run" or "shell" or "powershell" or "test" or "build" or "verify" => WorkStepKind.Command,
+            _ => WorkStepKind.Note
+        };
+    }
+
     private static IReadOnlyList<ChatToolDefinition> BuildWorkToolDefinitions(bool hasWorkspaceRoot = true) =>
         hasWorkspaceRoot
             ? [
                 new("update_plan", "Create or update structured Work task steps.",
-                    """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string"},"targetPath":{"type":"string"},"status":{"type":"string"}},"required":["title"]}}},"required":["steps"]}"""),
+                    """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string","enum":["read","search","write","command","note"]},"targetPath":{"type":"string"},"status":{"type":"string"}},"required":["title"]}}},"required":["steps"]}"""),
                 new("read_file", "Read a UTF-8 file inside the scoped project workspace.",
                     """{"type":"object","properties":{"path":{"type":"string"},"maxBytes":{"type":"integer"}},"required":["path"]}"""),
                 new("list_directory", "List entries inside a scoped workspace directory.",
@@ -5578,7 +6042,7 @@ public sealed class WorkAgentRunner : IAsyncDisposable, IDisposable
             ]
             : [
                 new("update_plan", "Create or update structured Work task steps.",
-                    """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string"},"targetPath":{"type":"string"},"status":{"type":"string"}},"required":["title"]}}},"required":["steps"]}"""),
+                    """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string","enum":["read","search","write","command","note"]},"targetPath":{"type":"string"},"status":{"type":"string"}},"required":["title"]}}},"required":["steps"]}"""),
                 new("delegate_subagent", "Delegate a focused sub-objective to a child subagent.",
                     """{"type":"object","properties":{"roleName":{"type":"string"},"objective":{"type":"string"},"model":{"type":"string"}},"required":["objective"]}"""),
                 .. ArtifactToolSchemas.All

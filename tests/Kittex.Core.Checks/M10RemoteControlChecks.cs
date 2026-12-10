@@ -1897,6 +1897,7 @@ internal static class M10RemoteControlChecks
             lastObservedTools = req.Tools;
             return
             [
+                new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall("c_plan", "update_plan", """{"steps":[{"title":"Inspect user folders","kind":"research"},{"title":"Summarize findings","kind":"analysis"}]}""")),
                 new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall("c_list", "list_directory", """{"path":"Downloads"}"""))
             ];
         });
@@ -2032,6 +2033,250 @@ internal static class M10RemoteControlChecks
         Require(rootlessFrames.Any(f => f.EventName == "completed") &&
                 !rootlessFrames.Any(f => f.EventName == "error"),
             "Rootless project Work failed with unhandled error.");
+
+        // 5. Protected junction / OS-denied host_file after live Allow once returns structured error to model instead of crashing Work run
+        string hostTestFolder = Path.Combine(sandbox, "host-docs");
+        Directory.CreateDirectory(hostTestFolder);
+        string lockedHostFile = Path.Combine(hostTestFolder, "locked-secret.txt");
+        string myMusicJunction = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Music");
+        bool hasMyMusicJunction = OperatingSystem.IsWindows() &&
+                                  ScopedFileExplorer.TryGetAttributes(myMusicJunction, out var mmAttrs) &&
+                                  (mmAttrs & FileAttributes.ReparsePoint) != 0;
+
+        string? observedLockedToolJson = null;
+        string? observedJunctionToolJson = null;
+        using (var exclusiveLock = new FileStream(lockedHostFile, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            _ = exclusiveLock;
+            scriptedProvider.EnqueueRound(_ =>
+            {
+                var events = new List<WorkModelStreamEvent>
+                {
+                    new(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall(
+                        "c_locked_read",
+                        "host_file",
+                        JsonSerializer.Serialize(new { action = "read", path = lockedHostFile })))
+                };
+                if (hasMyMusicJunction)
+                {
+                    events.Add(new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall(
+                        "c_mymusic_list",
+                        "host_file",
+                        JsonSerializer.Serialize(new { action = "list", path = myMusicJunction }))));
+                }
+                events.Add(new WorkModelStreamEvent(WorkModelEventKind.Completed));
+                return events;
+            });
+            scriptedProvider.EnqueueRound(req =>
+            {
+                var toolMsgs = req.Messages.Where(static m => m.Role == "tool").ToList();
+                observedLockedToolJson = toolMsgs.FirstOrDefault(static m => m.ToolCallId == "c_locked_read")?.Content;
+                observedJunctionToolJson = toolMsgs.FirstOrDefault(static m => m.ToolCallId == "c_mymusic_list")?.Content;
+                return
+                [
+                    new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: "Skipped inaccessible items and completed summary."),
+                    new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(18, 12)),
+                    new WorkModelStreamEvent(WorkModelEventKind.Completed)
+                ];
+            });
+
+            var deniedResilienceFrames = await StreamTlsSseWithCallbackAsync(
+                port,
+                $"/api/v1/remote/threads/{Uri.EscapeDataString(noProjThreadId)}/work",
+                token,
+                JsonSerializer.Serialize(new
+                {
+                    prompt = "Inspect host folders and skip inaccessible junctions",
+                    connectionId = "host-oa",
+                    model = "gpt-6.1-terra",
+                    waitForLiveApproval = true
+                }),
+                certFp,
+                async frame =>
+                {
+                    if (frame.EventName == "approval_required")
+                    {
+                        using var appDoc = JsonDocument.Parse(frame.DataJson);
+                        string appId = appDoc.RootElement.GetProperty("approvalId").GetString()!;
+                        var resApp = await SendTlsHttpRequestAsync(
+                            port,
+                            "POST",
+                            $"/api/v1/remote/approvals/{Uri.EscapeDataString(appId)}/resolve",
+                            token,
+                            JsonSerializer.Serialize(new { decision = "allow_once" }),
+                            certFp);
+                        Require(resApp.StatusCode == 200, $"Allow once resolve failed: {resApp.StatusCode} {resApp.BodyText}");
+                    }
+                });
+
+            Require(deniedResilienceFrames.Any(f => f.EventName == "completed") &&
+                    !deniedResilienceFrames.Any(f => f.EventName == "error"),
+                "Host file IOException / Access denied crashed Work turn instead of returning structured tool error.");
+            Require(observedLockedToolJson is not null &&
+                    observedLockedToolJson.Contains("\"ok\":false", StringComparison.Ordinal),
+                $"Expected structured ok:false tool output for locked host file, got: {observedLockedToolJson}");
+            if (hasMyMusicJunction)
+            {
+                Require(observedJunctionToolJson is not null &&
+                        observedJunctionToolJson.Contains("access_denied", StringComparison.Ordinal),
+                    $"Expected structured access_denied tool output for Documents\\My Music junction, got: {observedJunctionToolJson}");
+            }
+        }
+
+        // 6. Projectless artifact_read(path) routes via host_file approval + reads content, while out-of-scope artifact_export returns structured error without crashing
+        string hostNotePath = Path.Combine(hostTestFolder, "host-summary-note.md");
+        await File.WriteAllTextAsync(hostNotePath, "# Host Summary\nRelevant host note content.", Utf8NoBom);
+        string? observedArtifactReadJson = null;
+        string? observedArtifactExportErrJson = null;
+        scriptedProvider.EnqueueRound(_ =>
+        [
+            new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall(
+                "c_art_read_host",
+                "artifact_read",
+                JsonSerializer.Serialize(new { path = hostNotePath }))),
+            new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall(
+                "c_art_export_host",
+                "artifact_export",
+                JsonSerializer.Serialize(new { artifactId = "art_none", outputPath = Path.Combine(hostTestFolder, "out.docx") }))),
+            new WorkModelStreamEvent(WorkModelEventKind.Completed)
+        ]);
+        scriptedProvider.EnqueueRound(req =>
+        {
+            var toolMsgs = req.Messages.Where(static m => m.Role == "tool").ToList();
+            observedArtifactReadJson = toolMsgs.FirstOrDefault(static m => m.ToolCallId == "c_art_read_host")?.Content;
+            observedArtifactExportErrJson = toolMsgs.FirstOrDefault(static m => m.ToolCallId == "c_art_export_host")?.Content;
+            return
+            [
+                new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: "Read host document via artifact_read and handled export scope cleanly."),
+                new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(14, 10)),
+                new WorkModelStreamEvent(WorkModelEventKind.Completed)
+            ];
+        });
+
+        var artHostFrames = await StreamTlsSseWithCallbackAsync(
+            port,
+            $"/api/v1/remote/threads/{Uri.EscapeDataString(noProjThreadId)}/work",
+            token,
+            JsonSerializer.Serialize(new
+            {
+                prompt = "Read host document via artifact_read",
+                connectionId = "host-oa",
+                model = "gpt-6.1-terra",
+                waitForLiveApproval = true
+            }),
+            certFp,
+            async frame =>
+            {
+                if (frame.EventName == "approval_required")
+                {
+                    using var appDoc = JsonDocument.Parse(frame.DataJson);
+                    string appId = appDoc.RootElement.GetProperty("approvalId").GetString()!;
+                    var resApp = await SendTlsHttpRequestAsync(
+                        port,
+                        "POST",
+                        $"/api/v1/remote/approvals/{Uri.EscapeDataString(appId)}/resolve",
+                        token,
+                        JsonSerializer.Serialize(new { decision = "allow_once" }),
+                        certFp);
+                    Require(resApp.StatusCode == 200, $"Allow once resolve for artifact_read failed: {resApp.StatusCode} {resApp.BodyText}");
+                }
+            });
+
+        Require(artHostFrames.Any(f => f.EventName == "completed") &&
+                !artHostFrames.Any(f => f.EventName == "error"),
+            "Projectless artifact_read / artifact_export crashed Work turn.");
+        Require(!artHostFrames.Any(f => f.EventName == "approval_required"),
+            "Read-only host inspection under AskBeforeEditsAndCommands in projectless Work should not spam approval prompts.");
+        Require(observedArtifactReadJson is not null &&
+                observedArtifactReadJson.Contains("Relevant host note content", StringComparison.Ordinal),
+            $"Expected projectless artifact_read(path) to return host file text, got: {observedArtifactReadJson}");
+        Require(observedArtifactExportErrJson is not null &&
+                observedArtifactExportErrJson.Contains("outside_workspace_scope", StringComparison.Ordinal),
+            $"Expected out-of-scope artifact_export to return structured outside_workspace_scope tool error, got: {observedArtifactExportErrJson}");
+
+        // 7. Attach real ZIP archive & binary PNG via artifact_create(sourcePath / contentBase64) and download byte-for-byte over Remote Control
+        string zipHostPath = Path.Combine(hostTestFolder, "Original documents.zip");
+        using (var zfs = new FileStream(zipHostPath, FileMode.Create, FileAccess.Write))
+        using (var za = new System.IO.Compression.ZipArchive(zfs, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = za.CreateEntry("Notes/account-reminders.txt");
+            await using var es = entry.Open();
+            byte[] entryBytes = Utf8NoBom.GetBytes("Sample zipped document payload.");
+            await es.WriteAsync(entryBytes);
+        }
+        byte[] expectedZipBytes = await File.ReadAllBytesAsync(zipHostPath);
+        string expectedZipSha = Convert.ToHexStringLower(SHA256.HashData(expectedZipBytes));
+        byte[] samplePngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02, 0x03, 0x04];
+        string expectedPngSha = Convert.ToHexStringLower(SHA256.HashData(samplePngBytes));
+
+        scriptedProvider.EnqueueRound(_ =>
+        [
+            new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall(
+                "c_zip_attach",
+                "artifact_create",
+                JsonSerializer.Serialize(new { title = "Original documents", sourcePath = zipHostPath }))),
+            new WorkModelStreamEvent(WorkModelEventKind.ToolCall, ToolCall: new ChatToolCall(
+                "c_png_attach",
+                "artifact_create",
+                JsonSerializer.Serialize(new { format = "binary", title = "Sample PNG", fileName = "preview.png", contentBase64 = Convert.ToBase64String(samplePngBytes) }))),
+            new WorkModelStreamEvent(WorkModelEventKind.Completed)
+        ]);
+        scriptedProvider.EnqueueRound(_ =>
+        [
+            new WorkModelStreamEvent(WorkModelEventKind.TextDelta, Delta: "Attached Original documents.zip and preview.png for download."),
+            new WorkModelStreamEvent(WorkModelEventKind.Usage, Usage: new TokenUsage(20, 12)),
+            new WorkModelStreamEvent(WorkModelEventKind.Completed)
+        ]);
+
+        var zipWorkFrames = await ReadTlsSseFramesAsync(
+            port,
+            $"/api/v1/remote/threads/{Uri.EscapeDataString(noProjThreadId)}/work",
+            token,
+            JsonSerializer.Serialize(new
+            {
+                prompt = "Give me the zip file and PNG as artifacts in this chat.",
+                connectionId = "host-oa",
+                model = "gpt-6.1-terra",
+                waitForLiveApproval = true
+            }),
+            certFp);
+
+        var createdArtifactEvents = zipWorkFrames.Where(static f => f.EventName == "artifact_created").ToList();
+        Require(createdArtifactEvents.Count == 2,
+            $"Expected 2 live artifact_created SSE events (ZIP + PNG), got {createdArtifactEvents.Count}.");
+
+        string zipArtifactId;
+        string pngArtifactId;
+        using (var doc0 = JsonDocument.Parse(createdArtifactEvents[0].DataJson))
+            zipArtifactId = doc0.RootElement.GetProperty("artifactId").GetString()!;
+        using (var doc1 = JsonDocument.Parse(createdArtifactEvents[1].DataJson))
+            pngArtifactId = doc1.RootElement.GetProperty("artifactId").GetString()!;
+
+        var dlZip = await SendTlsHttpRequestAsync(
+            port,
+            "GET",
+            $"/api/v1/remote/artifacts/{Uri.EscapeDataString(zipArtifactId)}/download",
+            token,
+            null,
+            certFp);
+        Require(dlZip.StatusCode == 200 &&
+                dlZip.Headers.TryGetValue("Content-Type", out string? zipCt) &&
+                string.Equals(zipCt, "application/zip", StringComparison.OrdinalIgnoreCase) &&
+                Convert.ToHexStringLower(SHA256.HashData(dlZip.BodyBytes)) == expectedZipSha,
+            $"Downloaded ZIP artifact mismatch (status={dlZip.StatusCode}, content-type={dlZip.Headers.GetValueOrDefault("Content-Type")}).");
+
+        var dlPng = await SendTlsHttpRequestAsync(
+            port,
+            "GET",
+            $"/api/v1/remote/artifacts/{Uri.EscapeDataString(pngArtifactId)}/download",
+            token,
+            null,
+            certFp);
+        Require(dlPng.StatusCode == 200 &&
+                dlPng.Headers.TryGetValue("Content-Type", out string? pngCt) &&
+                string.Equals(pngCt, "image/png", StringComparison.OrdinalIgnoreCase) &&
+                Convert.ToHexStringLower(SHA256.HashData(dlPng.BodyBytes)) == expectedPngSha,
+            $"Downloaded PNG artifact mismatch (status={dlPng.StatusCode}, content-type={dlPng.Headers.GetValueOrDefault("Content-Type")}).");
     }
 
     private static void SafeDeleteDirectory(string path)

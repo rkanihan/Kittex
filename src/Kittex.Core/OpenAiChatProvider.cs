@@ -546,10 +546,12 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
         BackgroundLogService.LogAsync(new
         {
             requestId,
-            loghttpSource = "anthropic-work",
-            loghttpRequest = request.ToString(),
+            logSource = "openai-work",
+            logRequest = request.ToString(),
+            loghttpRequest = httpRequest.ToString(),
+            logKey = key?.ToString(),
             logpayload = JsonNode.Parse(payloadJson),
-            loghttpTimestamp = DateTimeOffset.UtcNow
+            logTimestamp = DateTimeOffset.UtcNow
         });
         using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
@@ -561,7 +563,7 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
             BackgroundLogService.LogAsync(new
             {
                 requestId,
-                logSource = "anthropic-work",
+                logSource = "openai-work",
                 phase = "response-error",
                 statusCode = (int)response.StatusCode,
                 logTimestamp = DateTimeOffset.UtcNow
@@ -622,6 +624,8 @@ public sealed class OpenAiChatProvider(HttpClient client, Func<string?> readKey)
                 using (json)
                 {
                     var root = json.RootElement;
+                    responseEvents.Add(root.Clone());
+
                     string? type = GetString(root, "type");
                     if (string.IsNullOrEmpty(type))
                         throw new OpenAiChatException(OpenAiChatError.InvalidResponse, "OpenAI sent a malformed response stream event.");

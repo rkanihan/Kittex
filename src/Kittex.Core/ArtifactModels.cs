@@ -635,7 +635,7 @@ public static class ArtifactFormatters
 
         return WorkspaceFormatters.NormalizeToken(raw) switch
         {
-            "plaintext" or "text" or "txt" or "code" => ArtifactFormat.PlainText,
+            "plaintext" or "text" or "txt" or "code" or "file" or "binary" or "archive" or "zip" or "image" or "raw" or "auto" or "octetstream" => ArtifactFormat.PlainText,
             "markdown" or "md" => ArtifactFormat.Markdown,
             "csv" or "tsv" => ArtifactFormat.Csv,
             "structuredtext" or "structured" or "json" or "jsonl" or "xml" or "yaml" or "yml" or "toml" => ArtifactFormat.StructuredText,
@@ -734,7 +734,7 @@ public static class ArtifactFormatters
             },
             ArtifactFormat.PlainText => WorkspaceFormatters.GuessMediaType(fileName) switch
             {
-                "application/octet-stream" => "text/plain",
+                "application/octet-stream" when string.IsNullOrEmpty(ext) || ChatAttachmentValidator.IsKnownTextExtension(fileName) => "text/plain",
                 var guessed => guessed
             },
             _ => "application/octet-stream"
@@ -853,8 +853,8 @@ public static class ArtifactToolSchemas
             """{"type":"object","properties":{"artifactId":{"type":"string"},"revisionNumber":{"type":"integer"},"path":{"type":"string"},"assetId":{"type":"string"},"attachmentId":{"type":"string"},"libraryItemId":{"type":"string"}}}"""),
         new(
             "artifact_create",
-            "Create a new versioned artifact (plain_text, markdown, csv, structured_text, docx, xlsx, pptx, or pdf) and emit an inline Document Preview card.",
-            """{"type":"object","properties":{"format":{"type":"string","enum":["plain_text","markdown","csv","structured_text","docx","xlsx","pptx","pdf"]},"title":{"type":"string"},"fileName":{"type":"string"},"content":{"type":"string"},"spec":{"type":"object"}},"required":["format","title"]}"""),
+            "Create a new versioned artifact OR attach any existing file byte-for-byte (including .zip/.7z/.tar.gz archives, images, SVG/PNG/JPEG, audio/video, binaries, PDFs, or Office/text documents) into the conversation/remote session as a downloadable artifact card. Pass 'sourcePath' to attach an existing file without modifying its bytes, 'contentBase64' + 'fileName' for raw binary bytes, or 'format' + 'content'/'spec' to author a new document.",
+            """{"type":"object","properties":{"format":{"type":"string","enum":["plain_text","markdown","csv","structured_text","docx","xlsx","pptx","pdf","file","binary","zip"]},"title":{"type":"string"},"fileName":{"type":"string"},"sourcePath":{"type":"string","description":"Existing workspace or host file path to attach byte-for-byte as a downloadable artifact (supports ZIP archives, images, binaries, Office/PDF, or any file type)."},"content":{"type":"string"},"contentBase64":{"type":"string","description":"Raw Base64-encoded bytes to store byte-for-byte as a downloadable file artifact."},"spec":{"type":"object"}}}"""),
         new(
             "artifact_revise",
             "Revise an existing artifact or fork a source file/asset/attachment/library item into a new versioned revision (tracked changes for DOCX, recalculated formulas & charts for XLSX, target slide edit for PPTX, page replacement/annotation/text edit for PDF, or text/CSV/Markdown updates).",

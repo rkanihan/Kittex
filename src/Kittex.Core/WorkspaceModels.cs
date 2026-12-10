@@ -424,6 +424,21 @@ public static class WorkspaceFormatters
             {
                 return "application/pdf";
             }
+
+            if (headerBytes.Length >= 2 && headerBytes[0] == 0x1F && headerBytes[1] == 0x8B)
+                return "application/gzip";
+
+            if (headerBytes.Length >= 4 &&
+                headerBytes[0] == (byte)'P' && headerBytes[1] == (byte)'K' &&
+                ((headerBytes[2] == 0x03 && headerBytes[3] == 0x04) ||
+                 (headerBytes[2] == 0x05 && headerBytes[3] == 0x06)))
+            {
+                string zipExt = string.IsNullOrWhiteSpace(fileNameOrPath)
+                    ? ""
+                    : Path.GetExtension(fileNameOrPath.Trim()).ToLowerInvariant();
+                if (zipExt is not (".docx" or ".xlsx" or ".pptx"))
+                    return "application/zip";
+            }
         }
 
         string ext = string.IsNullOrWhiteSpace(fileNameOrPath)
@@ -437,8 +452,28 @@ public static class WorkspaceFormatters
             ".gif" => "image/gif",
             ".webp" => "image/webp",
             ".bmp" or ".dib" => "image/bmp",
+            ".ico" => "image/x-icon",
             ".svg" or ".svgz" => "image/svg+xml",
             ".pdf" => "application/pdf",
+            ".docx" => ArtifactFormatters.DocxMediaType,
+            ".xlsx" => ArtifactFormatters.XlsxMediaType,
+            ".pptx" => ArtifactFormatters.PptxMediaType,
+            ".zip" => "application/zip",
+            ".7z" => "application/x-7z-compressed",
+            ".tar" => "application/x-tar",
+            ".gz" or ".tgz" => "application/gzip",
+            ".bz2" => "application/x-bzip2",
+            ".xz" => "application/x-xz",
+            ".rar" => "application/vnd.rar",
+            ".mp3" => "audio/mpeg",
+            ".wav" => "audio/wav",
+            ".ogg" => "audio/ogg",
+            ".mp4" => "video/mp4",
+            ".webm" => "video/webm",
+            ".mov" => "video/quicktime",
+            ".wasm" => "application/wasm",
+            ".sqlite" or ".db" => "application/vnd.sqlite3",
+            ".parquet" => "application/vnd.apache.parquet",
             ".md" or ".markdown" => "text/markdown",
             ".json" or ".jsonl" => "application/json",
             ".xml" or ".axaml" or ".xaml" or ".csproj" or ".slnx" => "application/xml",

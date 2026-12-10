@@ -647,12 +647,15 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
                 var artifactDtos = new List<object>(cards.Count);
                 foreach (var card in cards)
                 {
+                    var artRec = wsStore.GetArtifact(card.ArtifactId);
                     var artDto = new
                     {
                         artifactId = card.ArtifactId,
                         title = card.Title,
                         fileName = card.FileName,
                         format = ArtifactFormatters.FormatArtifactFormat(card.Format),
+                        mediaType = artRec?.MediaType ?? WorkspaceFormatters.GuessMediaType(card.FileName),
+                        byteLength = artRec?.ByteLength ?? 0L,
                         revisionNumber = card.RevisionNumber
                     };
                     artifactDtos.Add(artDto);
@@ -1017,16 +1020,24 @@ public sealed class RemoteControlSessionHost : IAsyncDisposable, IDisposable
                 registration.TaskId = runResult.TaskId;
                 EmitPendingApprovalsForTask(runResult.TaskId);
 
-                var artifactDtos = (runResult.ArtifactCards ?? [])
-                    .Select(static c => new
+                var artifactDtos = new List<object>();
+                foreach (var c in (runResult.ArtifactCards ?? []))
+                {
+                    var artRec = wsStore.GetArtifact(c.ArtifactId);
+                    var artDto = new
                     {
                         artifactId = c.ArtifactId,
                         title = c.Title,
                         fileName = c.FileName,
                         format = ArtifactFormatters.FormatArtifactFormat(c.Format),
+                        mediaType = artRec?.MediaType ?? WorkspaceFormatters.GuessMediaType(c.FileName),
+                        byteLength = artRec?.ByteLength ?? 0L,
                         revisionNumber = c.RevisionNumber
-                    })
-                    .ToArray();
+                    };
+                    artifactDtos.Add(artDto);
+                    PublishLiveEvent("artifact_created", prepared.ThreadId, runResult.TaskId, artDto);
+                    channel.Writer.TryWrite(SerializeSse("artifact_created", artDto));
+                }
 
                 bool requiresHost = _controlStore.GetSettings().ApprovalPolicy == RemoteApprovalPolicy.RequireHostApproval;
                 var pendingApprovalDtos = runResult.PendingApprovals
