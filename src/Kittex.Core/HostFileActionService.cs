@@ -494,8 +494,9 @@ public sealed class HostFileActionService : IAsyncDisposable, IDisposable
             TryValidateExplicitHostGrant(journal.ProjectId, journal.ThreadId, journal.TaskId, cap, journal.TargetPath, journal.OperationId, grantId, out validatedExplicitTargetGrant) ||
             IsAutoAllowedInsideProjectRoot(projectRoot, effectivePolicy, planApproved, journal.TaskId, journal.TargetPath, null) ||
             (journal.ActionKind is "read" or "list" or "stat" &&
-             projectRoot is not null &&
-             HostSafetyBoundaryGuard.IsLexicallyAndPhysicallyInsideRoot(journal.TargetPath, projectRoot));
+             ((projectRoot is not null && HostSafetyBoundaryGuard.IsLexicallyAndPhysicallyInsideRoot(journal.TargetPath, projectRoot)) ||
+              (journal.ProjectId is not null && string.IsNullOrWhiteSpace(projectRoot) &&
+               effectivePolicy is WorkExecutionPolicy.AskBeforeEditsAndCommands or WorkExecutionPolicy.AutoWithinProjectScope)));
 
         // Never bypass missing target grant by trusting a stale journal.GrantId!
         if (!targetAuthorized)
@@ -627,6 +628,65 @@ public sealed class HostFileActionService : IAsyncDisposable, IDisposable
         int timeoutMs,
         CancellationToken ct)
     {
+        try
+        {
+            return await PerformAuthorizedActionCoreAsync(journal, diffText, maxBytes, timeoutMs, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (WorkspaceException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+            or System.Security.SecurityException
+            or DirectoryNotFoundException
+            or FileNotFoundException
+            or DriveNotFoundException
+            or PathTooLongException
+            or IOException
+            or System.ComponentModel.Win32Exception)
+        {
+            CleanupStagingBestEffort(journal.StagingPath);
+            string errorCode = ex switch
+            {
+                UnauthorizedAccessException or System.Security.SecurityException => "access_denied",
+                DirectoryNotFoundException => "directory_not_found",
+                FileNotFoundException or DriveNotFoundException => "file_not_found",
+                PathTooLongException => "path_too_long",
+                _ => "io_error"
+            };
+            string summary = string.IsNullOrWhiteSpace(ex.Message)
+                ? $"Host '{journal.ActionKind}' failed on '{journal.TargetPath}' ({errorCode})."
+                : ex.Message;
+            var failed = _store.UpsertHostActionJournal(journal with
+            {
+                StagingPath = null,
+                Status = "failed",
+                ErrorCode = errorCode,
+                Summary = summary,
+                UpdatedUtc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            });
+            return new HostActionOutcome(
+                Ok: false,
+                PausedForApproval: false,
+                PausedForDestructiveConfirm: false,
+                Status: "failed",
+                ErrorCode: errorCode,
+                Summary: summary,
+                Journal: failed);
+        }
+    }
+
+    private async Task<HostActionOutcome> PerformAuthorizedActionCoreAsync(
+        HostActionJournalRecord journal,
+        string? diffText,
+        int maxBytes,
+        int timeoutMs,
+        CancellationToken ct)
+    {
         switch (journal.ActionKind)
         {
             case "read":
@@ -659,9 +719,45 @@ public sealed class HostFileActionService : IAsyncDisposable, IDisposable
                     truncated = totalLength > slice.Length;
                 }
 
-                string contentText = WorkspacePreviewLoader.TryDecodeTextPreview(slice, truncated, out string decoded)
-                    ? decoded
-                    : $"[Binary file: {totalLength} bytes, sha256={sha256}]";
+                string ext = Path.GetExtension(journal.TargetPath);
+                bool isRichDocExt = ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".docx", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase);
+
+                string? richExtracted = null;
+                if (isRichDocExt && totalLength > 0 && totalLength <= MaxAllowedReadBytes)
+                {
+                    try
+                    {
+                        byte[] docBytes = truncated
+                            ? await File.ReadAllBytesAsync(journal.TargetPath, ct).ConfigureAwait(false)
+                            : slice;
+                        var ingested = await DocumentIngestionService.Shared.IngestBytesAsync(
+                            Path.GetFileName(journal.TargetPath),
+                            mediaType: null,
+                            bytes: docBytes,
+                            renderPagePreviews: false,
+                            cancellationToken: ct).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(ingested.StructuredText))
+                        {
+                            richExtracted = ingested.StructuredText;
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                string contentText = !string.IsNullOrWhiteSpace(richExtracted)
+                    ? richExtracted!
+                    : (WorkspacePreviewLoader.TryDecodeTextPreview(slice, truncated, out string decoded)
+                        ? decoded
+                        : $"[Binary file: {totalLength} bytes, sha256={sha256}]");
 
                 string summary = $"Read {slice.Length} of {totalLength} byte(s) from '{journal.TargetPath}'.";
                 var completed = _store.UpsertHostActionJournal(journal with
@@ -691,12 +787,30 @@ public sealed class HostFileActionService : IAsyncDisposable, IDisposable
                 if (!Directory.Exists(journal.TargetPath))
                     throw new WorkspaceNotFoundException("directory_not_found", $"Host directory '{journal.TargetPath}' does not exist.");
 
+                const FileAttributes LegacyProtectedJunctionMask =
+                    FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System;
+
                 var entries = new List<string>();
                 var dirInfo = new DirectoryInfo(journal.TargetPath);
                 foreach (var item in dirInfo.EnumerateFileSystemInfos("*", SearchOption.TopDirectoryOnly))
                 {
                     ct.ThrowIfCancellationRequested();
-                    bool isDir = (item.Attributes & FileAttributes.Directory) != 0;
+                    FileAttributes attrs;
+                    try
+                    {
+                        attrs = item.Attributes;
+                    }
+                    catch (Exception) when (!ct.IsCancellationRequested)
+                    {
+                        continue;
+                    }
+
+                    // Skip legacy Windows compatibility junctions (e.g., Documents\My Music, My Pictures, My Videos, Application Data)
+                    // that carry Directory + ReparsePoint + Hidden + System and deny directory listing on Windows.
+                    if ((attrs & LegacyProtectedJunctionMask) == LegacyProtectedJunctionMask)
+                        continue;
+
+                    bool isDir = (attrs & FileAttributes.Directory) != 0;
                     entries.Add(isDir ? $"{item.Name}/" : item.Name);
                     if (entries.Count >= 500)
                         break;
@@ -1330,8 +1444,9 @@ public sealed class HostFileActionService : IAsyncDisposable, IDisposable
             TryValidateExplicitHostGrant(projectId, threadId, taskId, requiredCap, resolvedTargetPath, operationId, explicitGrantId, out validatedExplicitPrimary) ||
             IsAutoAllowedInsideProjectRoot(projectRoot, policy, planApproved, taskId, resolvedTargetPath, null) ||
             (action is "read" or "list" or "stat" &&
-             projectRoot is not null &&
-             HostSafetyBoundaryGuard.IsLexicallyAndPhysicallyInsideRoot(resolvedTargetPath, projectRoot));
+             ((projectRoot is not null && HostSafetyBoundaryGuard.IsLexicallyAndPhysicallyInsideRoot(resolvedTargetPath, projectRoot)) ||
+              (projectId is not null && string.IsNullOrWhiteSpace(projectRoot) &&
+               policy is WorkExecutionPolicy.AskBeforeEditsAndCommands or WorkExecutionPolicy.AutoWithinProjectScope)));
 
         HostAccessGrantRecord? effPrimaryGrant = primaryGrant ?? validatedExplicitPrimary;
 

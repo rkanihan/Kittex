@@ -1361,13 +1361,127 @@ public sealed class ArtifactToolExecutor
 
     private async Task<ArtifactToolCallOutcome> ExecuteCreateAsync(JsonElement root, CancellationToken ct)
     {
+        const long MaxRawArtifactBytes = 256L * 1024 * 1024;
         string? rawFormat = GetStr(root, "format");
         string? title = GetStr(root, "title");
+        string? fileName = GetStr(root, "fileName");
+        string? sourcePath = GetStr(root, "sourcePath") ?? GetStr(root, "path");
+        string? contentBase64 = GetStr(root, "contentBase64");
+
+        if (!string.IsNullOrWhiteSpace(sourcePath) || !string.IsNullOrWhiteSpace(contentBase64))
+        {
+            byte[] rawBytes;
+            string effectiveFileName;
+            string? resolvedFullSource = null;
+            string? scopedRel = null;
+
+            if (!string.IsNullOrWhiteSpace(sourcePath))
+            {
+                var (_, fullPath, relPath) = ResolveAndAuthorizeScopedPath(sourcePath, WorkCapability.Read);
+                scopedRel = relPath;
+                resolvedFullSource = fullPath;
+                if (!File.Exists(fullPath))
+                    throw new WorkspaceNotFoundException("file_not_found", $"Source file '{relPath}' does not exist.");
+
+                var fi = new FileInfo(fullPath);
+                if (fi.Length > MaxRawArtifactBytes)
+                    return ErrorOutcome("file_too_large", $"Source file '{relPath}' ({fi.Length} bytes) exceeds the 256 MB artifact limit.");
+
+                rawBytes = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
+                effectiveFileName = !string.IsNullOrWhiteSpace(fileName) ? fileName.Trim() : Path.GetFileName(fullPath);
+            }
+            else
+            {
+                try
+                {
+                    rawBytes = Convert.FromBase64String(contentBase64!);
+                }
+                catch (FormatException ex)
+                {
+                    return ErrorOutcome("invalid_argument", $"Invalid contentBase64 payload: {ex.Message}");
+                }
+
+                if (rawBytes.LongLength > MaxRawArtifactBytes)
+                    return ErrorOutcome("file_too_large", $"Decoded contentBase64 ({rawBytes.LongLength} bytes) exceeds the 256 MB artifact limit.");
+
+                effectiveFileName = !string.IsNullOrWhiteSpace(fileName)
+                    ? fileName.Trim()
+                    : (!string.IsNullOrWhiteSpace(title) ? $"{title.Trim()}.bin" : "artifact.bin");
+            }
+
+            string effectiveTitle = !string.IsNullOrWhiteSpace(title)
+                ? title.Trim()
+                : (Path.GetFileNameWithoutExtension(effectiveFileName) is { Length: > 0 } stem ? stem : effectiveFileName);
+
+            ArtifactFormat detectedFormat;
+            if (!string.IsNullOrWhiteSpace(rawFormat))
+            {
+                detectedFormat = ArtifactFormatters.ParseArtifactFormat(rawFormat);
+            }
+            else if (!ArtifactFormatters.TryDetectArtifactFormat(
+                         effectiveFileName,
+                         WorkspaceFormatters.GuessMediaType(effectiveFileName, rawBytes.AsSpan(0, Math.Min(64, rawBytes.Length))),
+                         rawBytes,
+                         out detectedFormat))
+            {
+                detectedFormat = ArtifactFormat.PlainText;
+            }
+
+            string rawSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(rawBytes));
+            string attachSummary = $"Attached '{Path.GetFileName(effectiveFileName)}' ({rawBytes.Length:N0} bytes).";
+            var (rawArtifact, rawRevision) = _store.CreateArtifact(
+                format: detectedFormat,
+                title: effectiveTitle,
+                fileName: effectiveFileName,
+                bytes: rawBytes,
+                authorKind: _authorKind,
+                authorLabel: _authorLabel,
+                operationKind: "create",
+                changeSummary: attachSummary,
+                projectId: _project?.Id,
+                threadId: _threadId,
+                taskId: _taskId,
+                turnId: _turnId,
+                agentRunId: _agentRunId,
+                sourcePath: resolvedFullSource,
+                sourceSha256: resolvedFullSource is not null ? rawSha : null);
+
+            string extBadge = Path.GetExtension(rawArtifact.FileName).TrimStart('.').ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(extBadge))
+                extBadge = ArtifactFormatters.FormatBadgeLabel(detectedFormat);
+            var rawCard = _store.AddConversationArtifactCard(
+                threadId: _threadId,
+                artifact: rawArtifact,
+                revision: rawRevision,
+                actionLabel: $"Attached {extBadge} · v1",
+                summary: attachSummary,
+                turnId: _turnId,
+                projectId: _project?.Id,
+                taskId: _taskId,
+                agentRunId: _agentRunId);
+
+            string rawJson = JsonSerializer.Serialize(new
+            {
+                ok = true,
+                artifactId = rawArtifact.Id,
+                revisionId = rawRevision.Id,
+                revisionNumber = rawRevision.RevisionNumber,
+                fileName = rawArtifact.FileName,
+                format = ArtifactFormatters.FormatArtifactFormat(rawArtifact.Format),
+                mediaType = rawArtifact.MediaType,
+                sha256 = rawRevision.Sha256,
+                byteLength = rawRevision.ByteLength,
+                summary = attachSummary,
+                cardId = rawCard.Id
+            }, DocumentWorkerProtocol.JsonOptions);
+
+            return new ArtifactToolCallOutcome(rawJson, IsError: false, Artifact: rawArtifact, Revision: rawRevision, Card: rawCard, ScopedRelativePath: scopedRel);
+        }
+
         if (string.IsNullOrWhiteSpace(rawFormat) || string.IsNullOrWhiteSpace(title))
-            return ErrorOutcome("invalid_argument", "artifact_create requires 'format' and 'title'.");
+            return ErrorOutcome("invalid_argument", "artifact_create requires 'format' and 'title' (or 'sourcePath' / 'contentBase64').");
 
         var format = ArtifactFormatters.ParseArtifactFormat(rawFormat);
-        string? fileName = GetStr(root, "fileName");
         string? content = GetStr(root, "content");
         JsonElement? spec = root.TryGetProperty("spec", out var specEl) && specEl.ValueKind != JsonValueKind.Null ? specEl : null;
 

@@ -309,7 +309,7 @@ public sealed record WorkPromptRequest(
     bool ApprovePlan = false,
     bool Resume = false,
     string? InlineDecision = null,
-    int MaxToolIterations = 16,
+    int MaxToolIterations = 48,
     IReadOnlyList<ChatAttachment>? Attachments = null,
     IReadOnlyList<string>? AssetIds = null,
     IReadOnlyList<string>? LibraryItemIds = null,
