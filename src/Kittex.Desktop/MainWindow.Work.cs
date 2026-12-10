@@ -366,6 +366,15 @@ public partial class MainWindow
             var targetSize = new Size(width, height);
             var targetRect = new Rect(0, 0, width, height);
 
+            if (width >= 960.0 &&
+                _preserveRestoredInspectorWidthAcrossStartupLayout &&
+                _restoredInspectorDockWidth is { } restoredWidth)
+            {
+                _inspectorDockWidth = restoredWidth;
+                _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+                _restoredInspectorDockWidth = null;
+            }
+
             ScrollViewer? expSv = ExplorerList is { IsVisible: true }
                 ? ExplorerList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault()
                 : null;
