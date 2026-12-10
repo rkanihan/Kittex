@@ -23,6 +23,7 @@ public partial class MainWindow
     private double? _forcedSelfCheckLayoutWidth;
     private bool _inForceLayoutForSelfCheck;
     private bool _hasExplicitInspectorWidth;
+    private bool _preserveRestoredInspectorWidthAcrossStartupLayout;
     private bool _sidebarAutoCollapsedForNarrowInspector;
     private bool _isDraggingInspectorSplitter;
     private double _splitterDragStartWindowX;
@@ -286,14 +287,22 @@ public partial class MainWindow
                 }
 
                 double maxAllowed = ComputeMaxInspectorDockWidth();
-                double clamped = Math.Clamp(
+                double requestedWidth =
                     double.IsFinite(_inspectorDockWidth) && _inspectorDockWidth > 0.0
                         ? _inspectorDockWidth
-                        : DefaultInspectorDockWidth,
-                    MinInspectorDockWidth,
-                    maxAllowed);
-                if (!_sidebarAutoCollapsedForNarrowInspector || _isDraggingInspectorSplitter)
+                        : DefaultInspectorDockWidth;
+                double clamped = Math.Clamp(requestedWidth, MinInspectorDockWidth, maxAllowed);
+
+                bool preserveAcrossNarrowLayout =
+                    _preserveRestoredInspectorWidthAcrossStartupLayout &&
+                    layoutW > 0.0 &&
+                    layoutW < 960.0;
+                if (!preserveAcrossNarrowLayout &&
+                    (!_sidebarAutoCollapsedForNarrowInspector || _isDraggingInspectorSplitter))
+                {
                     _inspectorDockWidth = clamped;
+                    _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+                }
 
                 RootLayoutGrid.ColumnDefinitions[2].Width = new GridLength(6.0, GridUnitType.Pixel);
                 RootLayoutGrid.ColumnDefinitions[3].MinWidth = MinInspectorDockWidth;
@@ -333,6 +342,7 @@ public partial class MainWindow
         if (!props.IsLeftButtonPressed)
             return;
 
+        _preserveRestoredInspectorWidthAcrossStartupLayout = false;
         _isDraggingInspectorSplitter = true;
         _splitterDragStartWindowX = e.GetPosition(this).X;
         double currentW = GetEffectiveInspectorDockWidth();
@@ -388,6 +398,7 @@ public partial class MainWindow
         if (e.Key is not (Key.Left or Key.Right))
             return;
 
+        _preserveRestoredInspectorWidthAcrossStartupLayout = false;
         double step = e.Key == Key.Left ? 24.0 : -24.0;
         double baseW = GetEffectiveInspectorDockWidth() > 0.0 ? GetEffectiveInspectorDockWidth() : _inspectorDockWidth;
         _hasExplicitInspectorWidth = true;
@@ -406,6 +417,7 @@ public partial class MainWindow
             return null;
 
         _hasExplicitInspectorWidth = true;
+        _preserveRestoredInspectorWidthAcrossStartupLayout = false;
         double maxAllowed = ComputeMaxInspectorDockWidth();
         double clamped = Math.Clamp(
             double.IsFinite(requestedWidth) ? requestedWidth : DefaultInspectorDockWidth,
@@ -454,6 +466,7 @@ public partial class MainWindow
         }
 
         _hasExplicitInspectorWidth = true;
+        _preserveRestoredInspectorWidthAcrossStartupLayout = true;
         _inspectorDockWidth = Math.Max(MinInspectorDockWidth, saved.DockWidth);
         if (!string.IsNullOrWhiteSpace(saved.ActiveTab))
             SelectInspectorTabByTag(saved.ActiveTab);
