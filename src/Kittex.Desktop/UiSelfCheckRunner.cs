@@ -2090,7 +2090,9 @@ internal static class UiSelfCheckRunner
 
             await windowAccept1.SwitchSurfaceModeAsync(WorkSurfaceMode.Work);
             await windowAccept1.SetWorkExecutionPolicyInUiAsync(WorkExecutionPolicy.AutoWithinProjectScope);
-            _ = await windowAccept1.SetInspectorDockWidthInUiAsync(452, isOpen: true, activeTab: "changes");
+            var savedAcceptDock = await windowAccept1.SetInspectorDockWidthInUiAsync(452, isOpen: true, activeTab: "changes");
+            Require(savedAcceptDock is { DockWidth: >= 451.5 and <= 452.5 },
+                $"Saving the 452px Work dock width failed (got {savedAcceptDock?.DockWidth:0.##}).");
 
             windowAccept1.Composer.Text =
                 "Explore @src/service.cs, delegate a subagent, update src/service.cs and compare revisions, and run a verification check";
