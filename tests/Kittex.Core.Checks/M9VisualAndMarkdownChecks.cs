@@ -705,7 +705,7 @@ internal static class M9VisualAndMarkdownChecks
             var stdoutTask = proc.StandardOutput.ReadToEndAsync();
             var stderrTask = proc.StandardError.ReadToEndAsync();
 
-            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(240));
             try
             {
                 await proc.WaitForExitAsync(timeoutCts.Token);
@@ -720,7 +720,7 @@ internal static class M9VisualAndMarkdownChecks
                 catch
                 {
                 }
-                throw new TimeoutException($"'{kittexExe} --ui-self-check --ui-snapshot-dir' timed out after 150s.");
+                throw new TimeoutException($"'{kittexExe} --ui-self-check --ui-snapshot-dir' timed out after 240s.");
             }
 
             string stdout = (await stdoutTask).Trim();

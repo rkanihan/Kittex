@@ -23,6 +23,8 @@ public partial class MainWindow
     private double? _forcedSelfCheckLayoutWidth;
     private bool _inForceLayoutForSelfCheck;
     private bool _hasExplicitInspectorWidth;
+    private bool _preserveRestoredInspectorWidthAcrossStartupLayout;
+    private double? _restoredInspectorDockWidth;
     private bool _sidebarAutoCollapsedForNarrowInspector;
     private bool _isDraggingInspectorSplitter;
     private double _splitterDragStartWindowX;
@@ -157,6 +159,14 @@ public partial class MainWindow
         if (WorkspaceInspectorPane?.IsVisible != true)
             return 0.0;
 
+        if (_hasExplicitInspectorWidth &&
+            ResolveEffectiveLayoutWidth() >= 960.0 &&
+            double.IsFinite(_inspectorDockWidth) &&
+            _inspectorDockWidth > 1.0)
+        {
+            return _inspectorDockWidth;
+        }
+
         if (RootLayoutGrid is not null &&
             RootLayoutGrid.ColumnDefinitions.Count >= 4 &&
             RootLayoutGrid.ColumnDefinitions[3].Width.IsAbsolute &&
@@ -286,14 +296,30 @@ public partial class MainWindow
                 }
 
                 double maxAllowed = ComputeMaxInspectorDockWidth();
-                double clamped = Math.Clamp(
+                if (_preserveRestoredInspectorWidthAcrossStartupLayout &&
+                    _restoredInspectorDockWidth is { } restoredWidth &&
+                    layoutW >= 960.0)
+                {
+                    _inspectorDockWidth = Math.Clamp(restoredWidth, MinInspectorDockWidth, maxAllowed);
+                    _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+                    _restoredInspectorDockWidth = null;
+                }
+                double requestedWidth =
                     double.IsFinite(_inspectorDockWidth) && _inspectorDockWidth > 0.0
                         ? _inspectorDockWidth
-                        : DefaultInspectorDockWidth,
-                    MinInspectorDockWidth,
-                    maxAllowed);
-                if (!_sidebarAutoCollapsedForNarrowInspector || _isDraggingInspectorSplitter)
+                        : DefaultInspectorDockWidth;
+                double clamped = Math.Clamp(requestedWidth, MinInspectorDockWidth, maxAllowed);
+
+                bool preserveAcrossNarrowLayout =
+                    _preserveRestoredInspectorWidthAcrossStartupLayout &&
+                    layoutW > 0.0 &&
+                    layoutW < 960.0;
+                if (!preserveAcrossNarrowLayout &&
+                    (!_sidebarAutoCollapsedForNarrowInspector || _isDraggingInspectorSplitter))
+                {
                     _inspectorDockWidth = clamped;
+                    _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+                }
 
                 RootLayoutGrid.ColumnDefinitions[2].Width = new GridLength(6.0, GridUnitType.Pixel);
                 RootLayoutGrid.ColumnDefinitions[3].MinWidth = MinInspectorDockWidth;
@@ -333,6 +359,8 @@ public partial class MainWindow
         if (!props.IsLeftButtonPressed)
             return;
 
+        _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+        _restoredInspectorDockWidth = null;
         _isDraggingInspectorSplitter = true;
         _splitterDragStartWindowX = e.GetPosition(this).X;
         double currentW = GetEffectiveInspectorDockWidth();
@@ -388,6 +416,8 @@ public partial class MainWindow
         if (e.Key is not (Key.Left or Key.Right))
             return;
 
+        _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+        _restoredInspectorDockWidth = null;
         double step = e.Key == Key.Left ? 24.0 : -24.0;
         double baseW = GetEffectiveInspectorDockWidth() > 0.0 ? GetEffectiveInspectorDockWidth() : _inspectorDockWidth;
         _hasExplicitInspectorWidth = true;
@@ -407,10 +437,21 @@ public partial class MainWindow
 
         _hasExplicitInspectorWidth = true;
         double maxAllowed = ComputeMaxInspectorDockWidth();
-        double clamped = Math.Clamp(
-            double.IsFinite(requestedWidth) ? requestedWidth : DefaultInspectorDockWidth,
-            MinInspectorDockWidth,
-            maxAllowed);
+        double requested = double.IsFinite(requestedWidth) ? requestedWidth : DefaultInspectorDockWidth;
+        double layoutWidth = ResolveEffectiveLayoutWidth();
+        double clamped;
+        if (layoutWidth > 0.0 && layoutWidth < 960.0)
+        {
+            clamped = Math.Max(MinInspectorDockWidth, requested);
+            _preserveRestoredInspectorWidthAcrossStartupLayout = true;
+            _restoredInspectorDockWidth = clamped;
+        }
+        else
+        {
+            clamped = Math.Clamp(requested, MinInspectorDockWidth, maxAllowed);
+            _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+            _restoredInspectorDockWidth = null;
+        }
 
         bool wasOpen = WorkspaceInspectorPane.IsVisible;
         string prevTab = GetActiveInspectorTabTag();
@@ -454,7 +495,20 @@ public partial class MainWindow
         }
 
         _hasExplicitInspectorWidth = true;
-        _inspectorDockWidth = Math.Clamp(saved.DockWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+        _preserveRestoredInspectorWidthAcrossStartupLayout = true;
+        double restoredInspectorDockWidth = Math.Max(MinInspectorDockWidth, saved.DockWidth);
+        _restoredInspectorDockWidth = restoredInspectorDockWidth;
+        double restoredLayoutWidth = ResolveEffectiveLayoutWidth();
+        if (restoredLayoutWidth >= 960.0)
+        {
+            _inspectorDockWidth = Math.Clamp(restoredInspectorDockWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+            _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+            _restoredInspectorDockWidth = null;
+        }
+        else
+        {
+            _inspectorDockWidth = restoredInspectorDockWidth;
+        }
         if (!string.IsNullOrWhiteSpace(saved.ActiveTab))
             SelectInspectorTabByTag(saved.ActiveTab);
         WorkspaceInspectorPane.IsVisible = saved.IsDockOpen;
@@ -477,8 +531,14 @@ public partial class MainWindow
             : GetEffectiveInspectorDockWidth();
         if (!double.IsFinite(rawWidth) || rawWidth <= 0.0)
             rawWidth = DefaultInspectorDockWidth;
-        double clamped = Math.Clamp(rawWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
-        _inspectorDockWidth = clamped;
+        bool preserveAcrossNarrowStartupLayout =
+            _preserveRestoredInspectorWidthAcrossStartupLayout &&
+            ResolveEffectiveLayoutWidth() is > 0.0 and < 960.0;
+        double clamped = preserveAcrossNarrowStartupLayout
+            ? rawWidth
+            : Math.Clamp(rawWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+        if (!preserveAcrossNarrowStartupLayout)
+            _inspectorDockWidth = clamped;
 
         string activeTab = GetActiveInspectorTabTag();
         bool isOpen = WorkspaceInspectorPane.IsVisible;

@@ -365,6 +365,10 @@ public partial class MainWindow
             _forcedSelfCheckLayoutWidth = width;
             var targetSize = new Size(width, height);
             var targetRect = new Rect(0, 0, width, height);
+            double? restoredWidthAtLayoutStart =
+                _preserveRestoredInspectorWidthAcrossStartupLayout
+                    ? _restoredInspectorDockWidth
+                    : null;
 
             ScrollViewer? expSv = ExplorerList is { IsVisible: true }
                 ? ExplorerList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault()
@@ -405,6 +409,23 @@ public partial class MainWindow
                 RootLayoutGrid.Arrange(targetRect);
             }
             SyncMarginVinesVisibility();
+
+            if (width >= 960.0 &&
+                restoredWidthAtLayoutStart is { } restoredWidth)
+            {
+                _inspectorDockWidth = Math.Clamp(restoredWidth, MinInspectorDockWidth, ComputeMaxInspectorDockWidth());
+                _preserveRestoredInspectorWidthAcrossStartupLayout = false;
+                _restoredInspectorDockWidth = null;
+                SyncInspectorSplitterVisibility();
+                UpdateLayout();
+                if (RootLayoutGrid is not null &&
+                    RootLayoutGrid.ColumnDefinitions.Count >= 4 &&
+                    WorkspaceInspectorPane?.IsVisible == true)
+                {
+                    RootLayoutGrid.ColumnDefinitions[3].Width =
+                        new GridLength(_inspectorDockWidth, GridUnitType.Pixel);
+                }
+            }
 
             if (ExplorerList is { IsVisible: true } && RootLayoutGrid is not null)
             {

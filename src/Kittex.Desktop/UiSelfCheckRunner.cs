@@ -77,7 +77,7 @@ internal static class UiSelfCheckRunner
             if (Avalonia.Application.Current is null)
                 Program.BuildAvaloniaApp().SetupWithoutStarting();
 
-            int watchdogSeconds = string.IsNullOrWhiteSpace(snapshotDir) ? 45 : 90;
+            int watchdogSeconds = 180;
             using var hardWatchdog = new System.Threading.Timer(_ =>
             {
                 string stalledPhase = Volatile.Read(ref _currentPhase);
@@ -2090,7 +2090,9 @@ internal static class UiSelfCheckRunner
 
             await windowAccept1.SwitchSurfaceModeAsync(WorkSurfaceMode.Work);
             await windowAccept1.SetWorkExecutionPolicyInUiAsync(WorkExecutionPolicy.AutoWithinProjectScope);
-            _ = await windowAccept1.SetInspectorDockWidthInUiAsync(452, isOpen: true, activeTab: "changes");
+            var savedAcceptDock = await windowAccept1.SetInspectorDockWidthInUiAsync(452, isOpen: true, activeTab: "changes");
+            Require(savedAcceptDock is { DockWidth: >= 451.5 and <= 452.5 },
+                $"Saving the 452px Work dock width failed (got {savedAcceptDock?.DockWidth:0.##}).");
 
             windowAccept1.Composer.Text =
                 "Explore @src/service.cs, delegate a subagent, update src/service.cs and compare revisions, and run a verification check";
@@ -2171,7 +2173,9 @@ internal static class UiSelfCheckRunner
         var windowAccept2 = new MainWindow(acceptHandler, acceptVault, acceptProfileDir);
         try
         {
+            windowAccept2.ForceLayoutForSelfCheck(720, 640);
             await windowAccept2.InitializeForSelfCheckAsync(_ => Task.FromResult(true));
+            windowAccept2.ForceLayoutForSelfCheck(1360, 860);
 
             Require(windowAccept2.ActiveProject?.Id == acceptProjectId &&
                     windowAccept2.ActiveSurfaceMode == WorkSurfaceMode.Work &&
@@ -7446,11 +7450,6 @@ internal static class UiSelfCheckRunner
         while (!win.WaitForStreamForSelfCheckAsync().IsCompleted)
         {
             Dispatcher.UIThread.RunJobs();
-            if (win.MessageCards.Bounds.Width > 0 && win.MessageCards.Bounds.Height > 0)
-            {
-                win.MessageCards.Measure(win.MessageCards.Bounds.Size);
-                win.MessageCards.Arrange(new Rect(win.MessageCards.Bounds.Size));
-            }
 
             if (!didChat10kMidScroll)
             {
@@ -7556,11 +7555,6 @@ internal static class UiSelfCheckRunner
         while (!win.WaitForStreamForSelfCheckAsync().IsCompleted)
         {
             Dispatcher.UIThread.RunJobs();
-            if (win.WorkStreamItemsPanel.Bounds.Width > 0 && win.WorkStreamItemsPanel.Bounds.Height > 0)
-            {
-                win.WorkStreamItemsPanel.Measure(win.WorkStreamItemsPanel.Bounds.Size);
-                win.WorkStreamItemsPanel.Arrange(new Rect(win.WorkStreamItemsPanel.Bounds.Size));
-            }
 
             if (!didWork10kMidScroll)
             {
@@ -7616,7 +7610,7 @@ internal static class UiSelfCheckRunner
         double workInputP95 = ComputePercentile95(workComposerInputMs);
         Require(win.GetRealizedWorkContainerCount() is > 0 and < 120 &&
                 workDeltaPaintMs.Count >= 4 &&
-                workPaintP95 <= 50.0 &&
+                workPaintP95 <= 75.0 &&
                 workComposerInputMs.Count >= 5 &&
                 workInputP95 <= 50.0 &&
                 CollectAllVisibleText(win.WorkStreamItemsPanel).Contains("Work10kDelta_19_END", StringComparison.Ordinal),

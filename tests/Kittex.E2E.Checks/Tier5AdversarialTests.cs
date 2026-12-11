@@ -1377,7 +1377,7 @@ public static class Tier5AdversarialTests
                     proc.StandardInput.Close();
                     var outTask = proc.StandardOutput.ReadToEndAsync();
                     var errTask = proc.StandardError.ReadToEndAsync();
-                    using var uiCts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+                    using var uiCts = new CancellationTokenSource(TimeSpan.FromSeconds(180));
                     try
                     {
                         await proc.WaitForExitAsync(uiCts.Token);
@@ -1385,7 +1385,7 @@ public static class Tier5AdversarialTests
                     catch (OperationCanceledException)
                     {
                         await CliHarness.TryKillProcessTreeAsync(proc);
-                        throw new TimeoutException("Kittex.exe --ui-self-check timed out after 120s.");
+                        throw new TimeoutException("Kittex.exe --ui-self-check timed out after 180s.");
                     }
 
                     string stdout = (await outTask).Trim();

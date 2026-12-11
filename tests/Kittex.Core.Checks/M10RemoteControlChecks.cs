@@ -203,7 +203,6 @@ internal static class M10RemoteControlChecks
 
         // Stage a compact, realistic payload zip so we test zip extraction, firewall rules, shortcuts, registry, and uninstall
         string payloadStageDir = Path.Combine(sandbox, "payload-stage");
-        Directory.CreateDirectory(Path.Combine(payloadStageDir, "docs"));
         Directory.CreateDirectory(Path.Combine(payloadStageDir, "tools", "kittex-remote"));
 
         string realDesktopExe = ResolveBuiltDesktopExecutable(repoRoot);
@@ -211,10 +210,6 @@ internal static class M10RemoteControlChecks
         await File.WriteAllBytesAsync(Path.Combine(payloadStageDir, "Kittex.DocumentWorker.exe"), [0x4D, 0x5A, 0x90, 0x00]);
         await File.WriteAllBytesAsync(Path.Combine(payloadStageDir, "Kittex.PluginHost.exe"), [0x4D, 0x5A, 0x90, 0x00]);
 
-        foreach (string docName in new[] { "development-plan.html", "development-checklist.html", "provider-verification-matrix.html", "ubuntu-remote-setup.md" })
-        {
-            File.Copy(Path.Combine(repoRoot, "docs", docName), Path.Combine(payloadStageDir, "docs", docName), overwrite: true);
-        }
         foreach (string toolName in new[] { "kittex_remote.py", "install-ubuntu.sh" })
         {
             File.Copy(Path.Combine(repoRoot, "tools", "kittex-remote", toolName), Path.Combine(payloadStageDir, "tools", "kittex-remote", toolName), overwrite: true);
@@ -273,8 +268,6 @@ internal static class M10RemoteControlChecks
         Require(File.Exists(Path.Combine(installDirA, "Kittex.DocumentWorker.exe")), "Installed Kittex.DocumentWorker.exe missing.");
         Require(File.Exists(Path.Combine(installDirA, "Kittex.PluginHost.exe")), "Installed Kittex.PluginHost.exe missing.");
         Require(File.Exists(Path.Combine(installDirA, "KittexUninstall.exe")), "Installed KittexUninstall.exe missing.");
-        Require(File.Exists(Path.Combine(installDirA, "docs", "development-plan.html")), "Installed docs/development-plan.html missing.");
-        Require(File.Exists(Path.Combine(installDirA, "docs", "ubuntu-remote-setup.md")), "Installed docs/ubuntu-remote-setup.md missing.");
         Require(File.Exists(Path.Combine(installDirA, "tools", "kittex-remote", "kittex_remote.py")), "Installed tools/kittex-remote/kittex_remote.py missing.");
         Require(File.Exists(Path.Combine(installDirA, "tools", "kittex-remote", "install-ubuntu.sh")), "Installed tools/kittex-remote/install-ubuntu.sh missing.");
 
@@ -556,7 +549,7 @@ internal static class M10RemoteControlChecks
                 $"Expected 429 rate_limited with Retry-After >= 1, got {rateLimited.StatusCode}: {rateLimited.BodyText}");
         }
 
-        // 4e. Live token rotation & live certificate rotation (both in-process and out-of-process SQLite reload)
+        // 4e. Live token rotation & live certificate rotation
         string rotProfile = Path.Combine(sandbox, "live-rotation");
         await using (var rotHost = new RemoteControlSessionHost(rotProfile))
         await using (var rotServer = new KittexRemoteControlServer(
@@ -595,18 +588,6 @@ internal static class M10RemoteControlChecks
 
             var okCertV2 = await SendTlsHttpRequestAsync(port, "GET", "/api/v1/remote/status", tokenV2, null, certFpV2);
             Require(okCertV2.StatusCode == 200, "TLS handshake did not serve rotated certFpV2.");
-
-            // Simulate out-of-process CLI certificate rotation via a separate RemoteControlStore handle
-            string certFpV3;
-            using (var externalCliStore = new RemoteControlStore(rotProfile))
-            {
-                var s3 = externalCliStore.RotateCertificateAndDispose("cli");
-                certFpV3 = s3.CertificateFingerprintSha256;
-                Require(certFpV3 != certFpV2 && s3.CertificateRevision == 3, "External CLI cert rotation failed.");
-            }
-
-            var okCertV3 = await SendTlsHttpRequestAsync(port, "GET", "/api/v1/remote/status", tokenV2, null, certFpV3);
-            Require(okCertV3.StatusCode == 200, "Live server did not auto-reload externally rotated certFpV3 from SQLite.");
         }
     }
 

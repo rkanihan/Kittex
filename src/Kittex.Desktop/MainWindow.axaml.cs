@@ -788,6 +788,7 @@ public partial class MainWindow : Window
     private string? _dismissedContextPreviewSignature;
     private MessageCard? _latestAssistantMessageCard;
     private string? _latestChatAssistantTurnId;
+    private int _latestChatAssistantTurnIndex = -1;
     private bool _currentCanRegenerateLatest;
     private readonly List<ChatTurnRenderModel> _chatStreamItems = [];
     private readonly List<DiagnosticEvent> _diagnostics = [];
@@ -1281,14 +1282,12 @@ public partial class MainWindow : Window
         }
         else if (MessageCards is not null && _chatStreamItems.Count > 0)
         {
-            int targetIdx = -1;
-            for (int i = _chatStreamItems.Count - 1; i >= 0; i--)
+            int targetIdx = _latestChatAssistantTurnIndex;
+            if (targetIdx < 0 ||
+                targetIdx >= _chatStreamItems.Count ||
+                !string.Equals(_chatStreamItems[targetIdx].Turn.Role, "assistant", StringComparison.Ordinal))
             {
-                if (_chatStreamItems[i].Turn.Role == "assistant")
-                {
-                    targetIdx = i;
-                    break;
-                }
+                targetIdx = -1;
             }
 
             if (targetIdx >= 0)
@@ -2921,6 +2920,7 @@ public partial class MainWindow : Window
             if (_chatStreamItems[i].Turn.Role == "assistant")
             {
                 latestAstIdx = i;
+                _latestChatAssistantTurnIndex = i;
                 _latestChatAssistantTurnId = _chatStreamItems[i].Turn.Id;
                 if (_chatStreamItems[i].CanRegenerate != canRegenerate || _chatStreamItems[i].ShowRegenerate != canRegenerate)
                 {
@@ -2934,6 +2934,7 @@ public partial class MainWindow : Window
 
         if (latestAstIdx < 0)
         {
+            _latestChatAssistantTurnIndex = -1;
             _latestChatAssistantTurnId = null;
             _latestAssistantMessageCard = null;
             return;
@@ -3578,6 +3579,7 @@ public partial class MainWindow : Window
         if (scrollToEnd && _activeSurfaceMode == WorkSurfaceMode.Chat)
             ScrollTranscriptToEnd();
 
+        _latestChatAssistantTurnIndex = lastAssistantIndex;
         _latestAssistantMessageCard = lastAssistantIndex >= 0 &&
                                       MessageCards.TryGetRealizedControl(lastAssistantIndex) is MessageCard realizedAst &&
                                       string.Equals(realizedAst.TurnId, lastAssistantTurnId, StringComparison.Ordinal)

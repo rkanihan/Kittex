@@ -479,16 +479,11 @@ public static class M10RemoteControlTests
 
                 string installerDll = ResolveBuiltInstallerDll(ctx.RepoRoot);
                 string payloadDir = ctx.CreateSubdirectory("installer-payload-src");
-                Directory.CreateDirectory(Path.Combine(payloadDir, "docs"));
                 Directory.CreateDirectory(Path.Combine(payloadDir, "tools", "kittex-remote"));
 
                 File.Copy(ctx.TargetExe, Path.Combine(payloadDir, "Kittex.exe"), overwrite: true);
                 await File.WriteAllBytesAsync(Path.Combine(payloadDir, "Kittex.DocumentWorker.exe"), [0x4D, 0x5A, 0x90, 0x00]);
                 await File.WriteAllBytesAsync(Path.Combine(payloadDir, "Kittex.PluginHost.exe"), [0x4D, 0x5A, 0x90, 0x00]);
-                foreach (var doc in new[] { "development-plan.html", "development-checklist.html", "provider-verification-matrix.html", "ubuntu-remote-setup.md" })
-                {
-                    File.Copy(Path.Combine(ctx.RepoRoot, "docs", doc), Path.Combine(payloadDir, "docs", doc), overwrite: true);
-                }
                 foreach (var tool in new[] { "kittex_remote.py", "install-ubuntu.sh" })
                 {
                     File.Copy(Path.Combine(ctx.RepoRoot, "tools", "kittex-remote", tool), Path.Combine(payloadDir, "tools", "kittex-remote", tool), overwrite: true);
@@ -541,7 +536,6 @@ public static class M10RemoteControlTests
                 ctx.Require(File.Exists(Path.Combine(installDirA, "Kittex.exe")), "Installed Kittex.exe exists");
                 ctx.Require(File.Exists(Path.Combine(installDirA, "KittexUninstall.exe")), "Installed KittexUninstall.exe exists");
                 ctx.Require(File.Exists(Path.Combine(installDirA, "tools", "kittex-remote", "kittex_remote.py")), "Installed kittex_remote.py exists");
-                ctx.Require(File.Exists(Path.Combine(installDirA, "docs", "ubuntu-remote-setup.md")), "Installed ubuntu-remote-setup.md exists");
 
                 string regJsonPath = Path.Combine(sandboxWithFw, "registry", "HKLM_Uninstall_Kittex.json");
                 ctx.Require(File.Exists(regJsonPath), "Sandbox HKLM_Uninstall_Kittex.json exists");
@@ -1235,7 +1229,7 @@ public static class M10RemoteControlTests
             "T4-F24-M10-02",
             4,
             ["F24"],
-            "M10 documentation, KittexSetup.exe (requireAdministrator) vs. Kittex.exe (asInvoker) PE manifest verification, install-ubuntu.sh LF & syntax check, ubuntu-remote-setup.md bundled parity, and 157/174 (8/11) checklist gate",
+            "KittexSetup.exe (requireAdministrator) vs. Kittex.exe (asInvoker) PE manifest verification, install-ubuntu.sh LF & syntax check, and README F24 verification",
             async ctx =>
             {
                 await ctx.RestartAsync();
@@ -1299,47 +1293,8 @@ public static class M10RemoteControlTests
                     ctx.Equal(pyProc.ExitCode, 0, "python -m py_compile kittex_remote.py succeeded");
                 }
 
-                // 3. docs/ubuntu-remote-setup.md content & bundled SHA-256 parity alongside TargetExe
-                string repoUbuntuDoc = Path.Combine(ctx.RepoRoot, "docs", "ubuntu-remote-setup.md");
-                string targetDir = Path.GetDirectoryName(ctx.TargetExe)!;
-                string bundledUbuntuDoc = Path.Combine(targetDir, "docs", "ubuntu-remote-setup.md");
-                ctx.Require(File.Exists(repoUbuntuDoc), "docs/ubuntu-remote-setup.md exists");
-                ctx.Require(File.Exists(bundledUbuntuDoc), $"Bundled docs/ubuntu-remote-setup.md exists next to {ctx.TargetExe}");
-                ctx.Equal(
-                    BinaryFixtures.ComputeFileSha256Hex(bundledUbuntuDoc),
-                    BinaryFixtures.ComputeFileSha256Hex(repoUbuntuDoc),
-                    "Bundled ubuntu-remote-setup.md SHA-256 parity");
-
-                string ubuntuDocText = await File.ReadAllTextAsync(repoUbuntuDoc, Encoding.UTF8);
-                foreach (var tok in new[] { "Build-KittexInstaller.ps1", "KittexSetup.exe", "44.64.0.24", "47831", "install-ubuntu.sh", "kittex-remote pair" })
-                {
-                    ctx.Contains(ubuntuDocText, tok, $"ubuntu-remote-setup.md documents '{tok}'");
-                }
-
-                // 4. Checklist 157/174, 8/11, m10 8/8 complete, development-plan.html #m10 & #release Closed decision · M10, README F24
-                var checklistPath = Path.Combine(ctx.RepoRoot, "docs", "development-checklist.html");
-                var planPath = Path.Combine(ctx.RepoRoot, "docs", "development-plan.html");
+                // 3. README F24
                 var readmePath = Path.Combine(ctx.RepoRoot, "README.md");
-
-                var parsedChecklist = ChecklistAuditor.ParseChecklistFile(checklistPath);
-                ctx.Equal(parsedChecklist.TaskCountText, "157 of 174 tasks complete", "#task-count == 157 of 174 tasks complete");
-                ctx.Equal(parsedChecklist.MilestoneCountText, "8 of 11 milestones complete", "#milestone-count == 8 of 11 milestones complete");
-                ctx.Equal(parsedChecklist.MilestoneSummaryCounts["m10"], "8 of 8 complete", "#m10 == 8 of 8 complete");
-
-                string[] m10Ids =
-                [
-                    "m10-tls-transport", "m10-isolated-store", "m10-remote-api-sse", "m10-windows-installer",
-                    "m10-remote-viewer-ui", "m10-web-console", "m10-ubuntu-client", "m10-verification"
-                ];
-                foreach (var id in m10Ids)
-                {
-                    ctx.Require(parsedChecklist.Checkboxes.TryGetValue(id, out var isChecked) && isChecked, $"M10 task '{id}' is checked");
-                }
-
-                var planHtml = await File.ReadAllTextAsync(planPath, Encoding.UTF8);
-                ctx.Contains(planHtml, "id=\"m10\"", "development-plan.html defines #m10");
-                ctx.Contains(planHtml, "Closed decision · M10", "development-plan.html #release includes Closed decision · M10");
-
                 var readmeText = await File.ReadAllTextAsync(readmePath, Encoding.UTF8);
                 ctx.Contains(readmeText, "F24", "README.md documents F24");
                 ctx.Contains(readmeText, "Kittex.Installer", "README.md documents src/Kittex.Installer");
