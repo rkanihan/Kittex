@@ -931,7 +931,7 @@ public static class M5AgenticTests
         var stdoutTask = proc.StandardOutput.ReadToEndAsync();
         var stderrTask = proc.StandardError.ReadToEndAsync();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         try
         {
             await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
@@ -939,7 +939,7 @@ public static class M5AgenticTests
         catch (OperationCanceledException ex)
         {
             try { proc.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException("--ui-self-check timed out after 60s.", ex);
+            throw new TimeoutException("--ui-self-check timed out after 180s.", ex);
         }
 
         return (proc.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));

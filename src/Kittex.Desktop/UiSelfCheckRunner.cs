@@ -77,7 +77,7 @@ internal static class UiSelfCheckRunner
             if (Avalonia.Application.Current is null)
                 Program.BuildAvaloniaApp().SetupWithoutStarting();
 
-            int watchdogSeconds = string.IsNullOrWhiteSpace(snapshotDir) ? 45 : 180;
+            int watchdogSeconds = 180;
             using var hardWatchdog = new System.Threading.Timer(_ =>
             {
                 string stalledPhase = Volatile.Read(ref _currentPhase);

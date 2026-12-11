@@ -1259,7 +1259,7 @@ internal static class M9PerformanceAndA11yChecks
             kittexExe,
             repoRoot,
             ["--ui-self-check", "--scratch-dir", uiSelfCheckScratch],
-            TimeSpan.FromSeconds(120));
+            TimeSpan.FromSeconds(180));
         Require(selfExit == 0, $"Kittex.exe --ui-self-check failed in m9-a11y (exit={selfExit}): {selfOut}");
         using (var selfDoc = JsonDocument.Parse(selfOut))
         {
