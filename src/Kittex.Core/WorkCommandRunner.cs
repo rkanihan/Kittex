@@ -1053,8 +1053,35 @@ public sealed class WorkCommandRunner : IAsyncDisposable, IDisposable
     {
         try
         {
+            if (OperatingSystem.IsWindows())
+                TryTaskKillProcessTree(process.Id);
+
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static void TryTaskKillProcessTree(int pid)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "taskkill.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("/PID");
+            psi.ArgumentList.Add(pid.ToString());
+            psi.ArgumentList.Add("/T");
+            psi.ArgumentList.Add("/F");
+
+            using var killer = Process.Start(psi);
+            if (killer is not null)
+                killer.WaitForExit(1500);
         }
         catch (Exception)
         {
