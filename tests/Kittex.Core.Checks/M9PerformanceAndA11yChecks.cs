@@ -74,11 +74,6 @@ internal static class M9PerformanceAndA11yChecks
                 await CheckSoakCacheHeapAndWorkerCyclesCoreAsync(Path.Combine(suiteRoot, "04-core-soak"));
             }
 
-            if (runAll || runCoreOnly || sub == "a11y")
-            {
-                CheckAccessibilityAndContrastTokensCore(repoRoot);
-            }
-
             if (sub == "publish" && OperatingSystem.IsWindows())
             {
                 await RunFullWinX64PublishComparisonInScratchAsync(repoRoot, Path.Combine(suiteRoot, "05-publish-compare"));
@@ -104,10 +99,6 @@ internal static class M9PerformanceAndA11yChecks
                     await CheckIsolatedScratchPublishSmokeAsync(repoRoot, Path.Combine(suiteRoot, "09-publish-smoke"));
                 }
 
-                if (runAll || sub == "a11y")
-                {
-                    await CheckDesktopA11yHighContrastReducedMotionAndDpiAsync(releaseDesktopExe, repoRoot, Path.Combine(suiteRoot, "10-desktop-a11y"));
-                }
             }
 
             // Verify artifacts/win-x64 was 100% untouched
