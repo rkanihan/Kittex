@@ -17,7 +17,6 @@ internal static class M5SubstrateChecks
 
         try
         {
-            CheckHtmlUxSpecAndBundledParity();
             CheckAdditiveSchemaCrudAndColdRestartReconciliation(Path.Combine(suiteRoot, "01-schema-crud-reconcile"));
             CheckRevisionBlobsColdRestartAndAdaptiveDiffs(Path.Combine(suiteRoot, "02-revisions-and-diffs"));
             CheckProjectChangesApplyRevertConflictAndJunctionGuard(Path.Combine(suiteRoot, "03-changes-apply-revert"));

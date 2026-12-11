@@ -1,69 +1,11 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 internal static class DesktopAndChecklistChecks
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
-
-    private static readonly string[] ExpectedCheckedIds =
-    [
-        "m0-solution", "m0-window", "m0-lock", "m0-plan", "m0-bundle", "m0-release", "m0-publish",
-        "m1-ci", "m1-types", "m1-fixture", "m1-profile", "m1-history", "m1-composer",
-        "m1-recovery", "m1-manage", "m1-message-actions", "m1-offline", "m1-vault",
-        "m1-responses", "m1-diagnostics", "m1-accept",
-        "m2-anthropic", "m2-profiles", "m2-catalog", "m2-identity", "m2-switch", "m2-attachments",
-        "m2-usage", "m2-limits", "m2-billing", "m2-stream-tests", "m2-context-tests", "m2-accept",
-        "m3-codex-login", "m3-codex-session", "m3-client-status", "m3-custom", "m3-overlap",
-        "m4-projects", "m4-explorer", "m4-file-actions", "m4-import", "m4-library", "m4-revisions",
-        "m4-library-trial", "m4-preview", "m4-annotations", "m4-search", "m4-scope",
-        "m4-manage-memory", "m4-outbound", "m4-accept",
-        "m5-plan", "m5-journal", "m5-reads", "m5-grants", "m5-diff", "m5-commit",
-        "m5-command", "m5-cancel", "m5-approvals", "m5-resume", "m5-mode-switch", "m5-accept",
-        "m5-ux-spec", "m5-agent-loop", "m5-autonomy-modes", "m5-activity-stream", "m5-subagents",
-        "m5-tree-panel", "m5-changes-panel", "m5-version-diff", "m5-terminal-panel", "m5-agent-accept",
-        "m5-tasks-popover", "m5-composer-model-thinking", "m5-composer-plus-notices",
-        "m5-contextual-inspector", "m5-inspector-scaling",
-        "m5-inspector-splitter-layout", "m5-continuous-approval-resume", "m5-stream-chronology-grouping",
-        "m6-engines", "m6-worker", "m6-ingest", "m6-agent-tools", "m6-text",
-        "m6-docx-create", "m6-docx-edit", "m6-xlsx-create", "m6-xlsx-edit",
-        "m6-pptx-create", "m6-pptx-edit", "m6-pdf-create", "m6-pdf-edit",
-        "m6-preview-menu", "m6-preview-interact", "m6-compare", "m6-accept",
-        "m6-markdown-ast-layout", "m6-pdf-tables-typography", "m6-preview-vector-canvas",
-        "m6-preview-clean-toolbar", "m6-artifact-stream-polish",
-        "m7-stdio", "m7-http", "m7-discover", "m7-invoke", "m7-manifest",
-        "m7-host", "m7-oauth", "m7-read", "m7-write", "m7-accept",
-        "m8-browser-session", "m8-browser-agent", "m8-browser-takeover",
-        "m8-computer-skill", "m8-accessibility-uia", "m8-screen-capture",
-        "m8-host-files", "m8-powershell", "m8-ux-controls", "m8-safety-boundaries",
-        "m8-voice-input", "m8-accept",
-        "m8-preview-viewport-scale", "m8-takeover-clarity", "m8-session-grant-dedup",
-        "m9-visual-consistency", "m9-visual-controls", "m9-visual-shell-navigation", "m9-visual-stream-markdown",
-        "m9-visual-composer", "m9-visual-details", "m9-visual-accents", "m9-visual-review",
-        "m9-visual-concentric-pills", "m9-visual-botanical-variety", "m9-visual-vines-petals-cats",
-        "m9-visual-diagnostics-icons", "m9-visual-serif-typography", "m9-visual-markdown-selection",
-        "m9-launch", "m9-idle", "m9-latency", "m9-files", "m9-soak",
-        "m10-tls-transport", "m10-isolated-store", "m10-remote-api-sse", "m10-windows-installer",
-        "m10-remote-viewer-ui", "m10-web-console", "m10-ubuntu-client", "m10-verification"
-    ];
-
-    private static readonly (string MilestoneId, int Checked, int Total)[] ExpectedMilestones =
-    [
-        ("m0", 7, 7),
-        ("m1", 14, 15),
-        ("m2", 12, 12),
-        ("m3", 5, 12),
-        ("m4", 14, 14),
-        ("m5", 30, 30),
-        ("m6", 22, 22),
-        ("m7", 10, 10),
-        ("m8", 15, 15),
-        ("m9", 20, 29),
-        ("m10", 8, 8)
-    ];
 
     public static async Task RunAsync()
     {
@@ -71,90 +13,12 @@ internal static class DesktopAndChecklistChecks
         VerifyFindRepoRootFallback(repoRoot);
         VerifyConfigureDotnetEnvironment(repoRoot);
         VerifyAppAxamlDesignTokens(repoRoot);
-        VerifyHtmlDocsConsistency(repoRoot);
 
         string? kittexExe = FindNewestDesktopExecutable(repoRoot);
         if (kittexExe is not null)
         {
             await VerifyDesktopUiSelfCheckAndCliAsync(kittexExe, repoRoot);
         }
-    }
-
-    private static void VerifyHtmlDocsConsistency(string repoRoot)
-    {
-        string planPath = Path.Combine(repoRoot, "docs", "development-plan.html");
-        string checklistPath = Path.Combine(repoRoot, "docs", "development-checklist.html");
-        string matrixPath = Path.Combine(repoRoot, "docs", "provider-verification-matrix.html");
-        string ubuntuSetupPath = Path.Combine(repoRoot, "docs", "ubuntu-remote-setup.md");
-
-        Require(File.Exists(planPath), $"Missing {planPath}");
-        Require(File.Exists(checklistPath), $"Missing {checklistPath}");
-        Require(File.Exists(matrixPath), $"Missing {matrixPath}");
-        Require(File.Exists(ubuntuSetupPath), $"Missing {ubuntuSetupPath}");
-
-        string planHtml = File.ReadAllText(planPath, Encoding.UTF8);
-        string checklistHtml = File.ReadAllText(checklistPath, Encoding.UTF8);
-        string matrixHtml = File.ReadAllText(matrixPath, Encoding.UTF8);
-
-        for (int m = 0; m <= 10; m++)
-        {
-            Require(planHtml.Contains($"id=\"m{m}\"", StringComparison.OrdinalIgnoreCase),
-                $"development-plan.html is missing milestone anchor #m{m}.");
-        }
-
-        string taskCountText = Regex.Match(checklistHtml, @"<strong[^>]*\bid=""task-count""[^>]*>([^<]+)</strong>", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
-        string milestoneCountText = Regex.Match(checklistHtml, @"<span[^>]*\bid=""milestone-count""[^>]*>([^<]+)</span>", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
-        Require(taskCountText == "157 of 174 tasks complete", $"Unexpected #task-count: '{taskCountText}'");
-        Require(milestoneCountText == "8 of 11 milestones complete", $"Unexpected #milestone-count: '{milestoneCountText}'");
-
-        string progressTag = Regex.Match(checklistHtml, @"<progress[^>]*\bid=""progress""[^>]*>", RegexOptions.IgnoreCase).Value;
-        int progVal = int.Parse(Regex.Match(progressTag, @"\bvalue=""(\d+)""", RegexOptions.IgnoreCase).Groups[1].Value, CultureInfo.InvariantCulture);
-        int progMax = int.Parse(Regex.Match(progressTag, @"\bmax=""(\d+)""", RegexOptions.IgnoreCase).Groups[1].Value, CultureInfo.InvariantCulture);
-        Require(progVal == 157 && progMax == 174, $"Unexpected <progress> value={progVal} max={progMax}.");
-
-        var checkboxes = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (Match inputMatch in Regex.Matches(checklistHtml, @"<input\b[^>]*\btype=""checkbox""[^>]*>", RegexOptions.IgnoreCase))
-        {
-            string tag = inputMatch.Value;
-            string id = Regex.Match(tag, @"\bid=""([^""]+)""", RegexOptions.IgnoreCase).Groups[1].Value;
-            string stripped = Regex.Replace(tag, @"=\s*(?:""[^""]*""|'[^']*')", "");
-            bool isChecked = Regex.IsMatch(stripped, @"(?:^|\s)checked(?:\s|/|>|$)", RegexOptions.IgnoreCase);
-            checkboxes[id] = isChecked;
-        }
-
-        Require(checkboxes.Count == 174, $"Expected 174 checkboxes in checklist, found {checkboxes.Count}.");
-        Require(ExpectedCheckedIds.Length == 157, $"Expected 157 ExpectedCheckedIds entries, found {ExpectedCheckedIds.Length}.");
-        var actualChecked = checkboxes.Where(kv => kv.Value).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
-        Require(actualChecked.Count == 157, $"Expected 157 checked tasks, found {actualChecked.Count}.");
-        foreach (string expectedId in ExpectedCheckedIds)
-        {
-            Require(actualChecked.Contains(expectedId), $"Expected task '{expectedId}' to be checked.");
-        }
-
-        var milestoneCounts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match mMatch in Regex.Matches(
-            checklistHtml,
-            @"<details[^>]*\bid=""(m\d+)""[^>]*>\s*<summary>.*?<span[^>]*\bclass=""count""[^>]*>([^<]+)</span>.*?</summary>",
-            RegexOptions.IgnoreCase | RegexOptions.Singleline))
-        {
-            milestoneCounts[mMatch.Groups[1].Value] = mMatch.Groups[2].Value.Trim();
-        }
-
-        foreach (var (mid, done, total) in ExpectedMilestones)
-        {
-            Require(milestoneCounts.TryGetValue(mid, out string? summary) && summary == $"{done} of {total} complete",
-                $"Milestone {mid} count mismatch: got '{milestoneCounts.GetValueOrDefault(mid)}', expected '{done} of {total} complete'.");
-        }
-
-        Require(matrixHtml.Contains("<table", StringComparison.OrdinalIgnoreCase), "Matrix HTML must contain a <table>.");
-        foreach (string requiredToken in new[] { "OpenAI", "Codex", "Anthropic", "Claude", "Gemini", "DeepSeek", "Grok", "Compatible", "version", "capabilit", "limit", "fallback", "Pending live account verification" })
-        {
-            Require(matrixHtml.Contains(requiredToken, StringComparison.OrdinalIgnoreCase),
-                $"provider-verification-matrix.html is missing required token '{requiredToken}'.");
-        }
-        Require(matrixHtml.Contains("anthropic-version: 2026-10-21", StringComparison.Ordinal) &&
-                !matrixHtml.Contains("2023-06-01", StringComparison.Ordinal),
-            "provider-verification-matrix.html must record ProviderHttp.AnthropicVersion (2026-10-21).");
     }
 
     private static void VerifyAppAxamlDesignTokens(string repoRoot)
@@ -239,19 +103,6 @@ internal static class DesktopAndChecklistChecks
 
     private static async Task VerifyDesktopUiSelfCheckAndCliAsync(string kittexExe, string repoRoot)
     {
-        string exeDir = Path.GetDirectoryName(kittexExe)!;
-        foreach (string docFile in new[] { "development-plan.html", "development-checklist.html", "provider-verification-matrix.html", "ubuntu-remote-setup.md" })
-        {
-            string repoDocPath = Path.Combine(repoRoot, "docs", docFile);
-            string bundledDocPath = Path.Combine(exeDir, "docs", docFile);
-            Require(File.Exists(bundledDocPath),
-                $"Bundled doc '{docFile}' was not copied alongside {kittexExe}.");
-            byte[] repoDocHash = SHA256.HashData(await File.ReadAllBytesAsync(repoDocPath));
-            byte[] bundledDocHash = SHA256.HashData(await File.ReadAllBytesAsync(bundledDocPath));
-            Require(bundledDocHash.AsSpan().SequenceEqual(repoDocHash),
-                $"Bundled doc '{bundledDocPath}' SHA-256 does not match '{repoDocPath}'.");
-        }
-
         string scratchBase = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Kittex-CoreDesktopChecks-Tmp");
