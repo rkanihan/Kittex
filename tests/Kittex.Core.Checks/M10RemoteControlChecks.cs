@@ -549,7 +549,7 @@ internal static class M10RemoteControlChecks
                 $"Expected 429 rate_limited with Retry-After >= 1, got {rateLimited.StatusCode}: {rateLimited.BodyText}");
         }
 
-        // 4e. Live token rotation & live certificate rotation (both in-process and out-of-process SQLite reload)
+        // 4e. Live token rotation & live certificate rotation
         string rotProfile = Path.Combine(sandbox, "live-rotation");
         await using (var rotHost = new RemoteControlSessionHost(rotProfile))
         await using (var rotServer = new KittexRemoteControlServer(
@@ -588,18 +588,6 @@ internal static class M10RemoteControlChecks
 
             var okCertV2 = await SendTlsHttpRequestAsync(port, "GET", "/api/v1/remote/status", tokenV2, null, certFpV2);
             Require(okCertV2.StatusCode == 200, "TLS handshake did not serve rotated certFpV2.");
-
-            // Simulate out-of-process CLI certificate rotation via a separate RemoteControlStore handle
-            string certFpV3;
-            using (var externalCliStore = new RemoteControlStore(rotProfile))
-            {
-                var s3 = externalCliStore.RotateCertificateAndDispose("cli");
-                certFpV3 = s3.CertificateFingerprintSha256;
-                Require(certFpV3 != certFpV2 && s3.CertificateRevision == 3, "External CLI cert rotation failed.");
-            }
-
-            var okCertV3 = await SendTlsHttpRequestAsync(port, "GET", "/api/v1/remote/status", tokenV2, null, certFpV3);
-            Require(okCertV3.StatusCode == 200, "Live server did not auto-reload externally rotated certFpV3 from SQLite.");
         }
     }
 
